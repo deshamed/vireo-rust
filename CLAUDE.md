@@ -4,7 +4,7 @@ Guidance for anyone (human or AI) working on this repository.
 
 ## What this is
 
-A lightweight, open-source (MIT) desktop web browser written in Rust named **Vireo** (current line: **1.0-b8 — Keel**, `1.0.0-beta.8`, **Open Sea** channel; see `VERSIONING.md`). Goals, in priority order:
+A lightweight, open-source (MIT) desktop web browser written in Rust named **Vireo** (current line: **1.0-b9 — Keel**, `1.0.0-beta.9`, **Open Sea** channel; see `VERSIONING.md`). Goals, in priority order:
 
 1. **Low memory use.** Drastically less RAM than Chrome/Edge/Brave. Every change
    must keep memory low: no background preloading, no speculative work, no
@@ -365,6 +365,11 @@ Windows 11). Linux: `libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev`.
 
 - **Websites whose name starts like ours.** On Windows our pages load as `https://<scheme>.<host>`, so `<scheme>.netlify.app` or `<scheme>.com` was taken for an internal page. `protocol::split_internal` accepts that form only for `known_hosts()`, compared whole (a port or a user name makes it a website). A page that doesn't exist loads as `https://<scheme>.<host>.invalid`, a reserved ending: without it `<scheme>://app` would open a real website. `MB.isInternal` gets the same list in `MB.meta.hosts`.
 - **The scheme is registered only in our own views.** wry asks WebView2 for every request to `https://<scheme>.*` and always answers it, so a correct `split_internal` alone still gave "not found". Don't register it in the views of websites. The navigation handler goes on refusing our known hosts there.
+
+## v1.0.0-beta.9 notes
+
+- **Extensions.** The toolbar button sends `openPage` with `page: "settings"` and `section: "extensions"`; `openExtensions` does not exist. Pin state and icon data URL live in each `extensions.json` entry (`pinned`, `icon`) so normal windows share them through `News::Extensions`. Manifest icons are read only from inside the extension folder and size limited before they enter the top bar.
+- **Updates.** A check compares `APP_VERSION` with the highest eligible GitHub release. Publishing a new beta requires a version bump, release notes for that version, and a matching tag; `vireo-rust` releases are pre-releases on the Beta channel.
 
 ## v1.0.0-beta.8 notes
 

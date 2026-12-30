@@ -42,7 +42,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 
 # The Store wants four numbers, the last one 0, and each package higher than the one before:
-# 1.0.0-beta.7.1 -> 1.0.371.0, 1.0.0-beta.8 -> 1.0.380.0, 1.0.0-rc.1 -> 1.0.610.0, 1.0.0 -> 1.0.900.0,
+# 1.0.0-beta.7.1 -> 1.0.371.0, 1.0.0-beta.8 -> 1.0.380.0, 1.0.0-beta.9 -> 1.0.390.0, 1.0.0-rc.1 -> 1.0.610.0, 1.0.0 -> 1.0.900.0,
 # 1.0.1 -> 1.0.1900.0. (1.0.0-beta.7 itself was 1.0.307.0, before there was room for a fix of a beta.)
 function ConvertTo-PackageVersion([string]$SemVer) {
     if ($SemVer -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+)(?:\.(\d+))?)?$') {
