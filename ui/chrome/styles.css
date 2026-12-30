@@ -267,6 +267,21 @@ body {
   color: var(--accent);
 }
 
+.pinned-extensions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.pinned-ext-btn .pinned-ext-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
 /* The number of open tabs, in a small frame like a tab. */
 #tab-count span {
   min-width: 18px;
@@ -1280,7 +1295,7 @@ button.pill:hover {
 :root[data-layout="compact"] #energy-indicator { order: 8; }
 :root[data-layout="compact"] #update-pill { order: 9; }
 :root[data-layout="compact"] #sleep-indicator { order: 10; }
-:root[data-layout="compact"] :is(#tab-count, #tab-search, #bookmarks-btn, #split-btn, #capture, #time-machine) { order: 11; }
+:root[data-layout="compact"] :is(#tab-count, #tab-search, #bookmarks-btn, #split-btn, #capture, #time-machine, #pinned-extensions, #extensions-btn) { order: 11; }
 :root[data-layout="compact"] #downloads { order: 12; }
 :root[data-layout="compact"] #new-private { order: 13; }
 :root[data-layout="compact"] #stats-btn { order: 15; }
@@ -1293,7 +1308,7 @@ button.pill:hover {
 
 /* ---------- Window of an installed site: back, reload, its name ---------- */
 
-:root[data-app] :is(#tabs, #new-tab, #omnibox, #status-pills, #forward:disabled, #home, #tool-row > .icon-btn:not(#downloads.active)) {
+:root[data-app] :is(#tabs, #new-tab, #omnibox, #status-pills, #forward:disabled, #home, #pinned-extensions, #tool-row > .icon-btn:not(#downloads.active)) {
   display: none;
 }
 

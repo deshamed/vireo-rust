@@ -70,6 +70,8 @@
     edit: ["m10.6 3.2 2.2 2.2-7 7H3.6v-2.2Z"],
     restore: ["M3.5 6.2A5 5 0 1 1 3 8.6M3.2 3v3.4h3.4"],
     remove: ["M3 4.5h10M6 4.5V3.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.3M4.5 4.5l.6 8.3a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.3"],
+    pin: ["M5.5 2.8h5l-.8 3.7 1.8 1.8v1.2h-7V8.3l1.8-1.8ZM8 9.5v4.2"],
+    unpin: ["M5.5 2.8h5l-.8 3.7 1.8 1.8v1.2h-7V8.3l1.8-1.8ZM8 9.5v4.2", "M3 13 13 3"],
     search: ["M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5Z", "m10.2 10.2 3.3 3.3"],
   };
 
@@ -2872,6 +2874,17 @@
         options.disabled = !canOpen;
         tools.appendChild(options);
       }
+      var isPinned = !!ext.pinned;
+      var pin = iconButton(isPinned ? "unpin" : "pin", isPinned ? "settings.extensions.unpin" : "settings.extensions.pin", function () {
+        if (busy) return;
+        busy = true;
+        setExtensionStatus("", "");
+        render();
+        send("setExtensionPinned", { id: ext.id, pinned: !isPinned });
+      });
+      pin.disabled = busy || (!ext.enabled && !isPinned);
+      pin.setAttribute("aria-pressed", isPinned ? "true" : "false");
+      tools.appendChild(pin);
       var reload = iconButton("restore", "settings.extensions.reload", function () {
         if (busy) return;
         busy = true;

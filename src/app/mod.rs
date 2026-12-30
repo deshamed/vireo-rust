@@ -604,6 +604,10 @@ pub struct Browser {
     latest_import_batch: Option<ImportBatchSummary>,
     /// Lazy per-site userscripts & custom CSS (empty = zero overhead).
     userscripts: UserScriptStore,
+    /// Extensions pinned to the toolbar, loaded from the profile's extension metadata.
+    pinned_extensions: Vec<crate::extensions::ExtensionMeta>,
+    /// Enabled state that the engine last reported for each extension id.
+    extension_enabled: HashMap<String, bool>,
     /// Local New Tab scratchpad notes (loaded lazily only if enabled).
     notes_text: String,
     /// Changes with the picture that the views get: part of its address.
@@ -1136,6 +1140,8 @@ impl Browser {
             bookmark_urls: HashSet::new(),
             latest_import_batch: None,
             userscripts,
+            pinned_extensions: Vec::new(),
+            extension_enabled: HashMap::new(),
             notes_text,
             wallpaper_version: 1,
             wallpaper_task: 0,
@@ -1200,6 +1206,7 @@ impl Browser {
             shut_down: false,
         };
         browser.sync_titlebar_metrics();
+        browser.sync_pinned_extensions();
         browser.sync_power_watch();
         browser.sync_theme_watch();
         browser.watch_first_use();
@@ -4279,6 +4286,7 @@ impl Browser {
                 self.open_internal_with_hash(page.page(), &section);
             }
             IpcMessage::OpenPage { page, .. } => self.open_internal(page.page()),
+            IpcMessage::OpenPinnedExtension { id } => self.open_pinned_extension(&id),
             IpcMessage::Navigate { input } => {
                 let from_chrome_ui = matches!(source, Source::Chrome | Source::Overlay);
                 if from_chrome_ui {
@@ -4522,6 +4530,11 @@ impl Browser {
             IpcMessage::OpenExtensionPage { id: ext_id, page } => {
                 if let Some(id) = source_tab {
                     self.open_extension_page(id, cap, ext_id, page);
+                }
+            }
+            IpcMessage::SetExtensionPinned { id: ext_id, pinned } => {
+                if let Some(id) = source_tab {
+                    self.set_extension_pinned(id, cap, ext_id, pinned);
                 }
             }
             IpcMessage::CheckForUpdates => self.start_update_check(true),
@@ -5116,6 +5129,25 @@ impl Browser {
         let tb = &self.config.appearance.toolbar_buttons;
         let mut items: Vec<serde_json::Value> = Vec::new();
 
+        if let Some(id) = button.and_then(|button| button.strip_prefix("extension:"))
+            && let Some(meta) = self.pinned_extensions.iter().find(|meta| meta.id.eq_ignore_ascii_case(id)).cloned()
+        {
+            items.push(serde_json::json!({
+                "label": i18n::t(lang, "contextMenu.unpinExtension"),
+                "icon": "pin",
+                "action": "unpinExtension",
+                "value": meta.id,
+            }));
+            items.push(serde_json::json!({ "type": "separator" }));
+            items.push(serde_json::json!({
+                "label": i18n::t(lang, "contextMenu.manageExtensions"),
+                "icon": "settings",
+                "action": "openExtensions",
+            }));
+            self.show_context_menu(x, y, serde_json::Value::Array(items));
+            return;
+        }
+
         if let Some(key) = button
             && let Some((_, label_key)) = TOOLBAR_MENU_BUTTONS.iter().find(|(k, _)| *k == key)
         {
@@ -5434,6 +5466,11 @@ impl Browser {
             "openStats" => self.open_internal(InternalPage::Stats),
             "openSettings" => self.open_internal(InternalPage::Settings),
             "openExtensions" => self.open_internal_with_hash(InternalPage::Settings, "extensions"),
+            "unpinExtension" => {
+                if let Some(id) = value.as_deref() {
+                    self.unpin_extension(id);
+                }
+            }
             "hideToolbarButton" => {
                 if let Some(key) = value.as_deref() {
                     let mut next = self.config.clone();

@@ -9,6 +9,7 @@ use crate::branding;
 use crate::config::{NewTabPrefs, QuickLink, TabDoubleClick, Theme};
 use crate::energy::PowerStatus;
 use crate::navigation::{self, SearchEngine, Security};
+use crate::platform;
 use crate::protocol;
 use crate::storage::DownloadState;
 use crate::tabs::{SplitView, TabGroup, TabGroupId, TabId, TabState, cut};
@@ -97,6 +98,15 @@ struct BarItem<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct PinnedExtensionInfo<'a> {
+    id: &'a str,
+    name: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    icon: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct UpdatePill<'a> {
     version: &'a str,
     display_version: String,
@@ -155,6 +165,7 @@ struct ChromeState<'a> {
     has_snapshots: bool,
     active_panel: Option<&'static str>,
     bookmarks_bar: Vec<BarItem<'a>>,
+    pinned_extensions: Vec<PinnedExtensionInfo<'a>>,
     update: Option<UpdatePill<'a>>,
 }
 
@@ -280,6 +291,15 @@ impl Browser {
         } else {
             Vec::new()
         };
+        let pinned_extensions = if is_private || !platform::extensions_supported() {
+            Vec::new()
+        } else {
+            self.pinned_extensions
+                .iter()
+                .filter(|meta| self.extension_enabled.get(&meta.id.to_ascii_lowercase()).copied().unwrap_or(true))
+                .map(|meta| PinnedExtensionInfo { id: &meta.id, name: &meta.name, icon: &meta.icon })
+                .collect()
+        };
         ChromeState {
             tabs: self
                 .tabs
@@ -359,6 +379,7 @@ impl Browser {
             has_snapshots: web && self.has_snapshots(),
             active_panel,
             bookmarks_bar: bar,
+            pinned_extensions,
             update,
         }
     }

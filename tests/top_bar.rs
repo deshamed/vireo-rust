@@ -631,6 +631,39 @@ fn optional_buttons_show_only_when_chosen_and_when_they_can_do_something() {
     "#);
 }
 
+#[test]
+fn extensions_button_opens_settings_and_pinned_buttons_use_the_toolbar() {
+    run(r#"
+        var el = function (id) { return document.getElementById(id); };
+        var ext = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        show(1, "https://a.example/", { appearance: { layout: "standard", toolbarButtons: { extensions: true } } });
+        sent.length = 0;
+        fire(el("extensions-btn"), "click");
+        var opened = messages("openPage");
+        same(opened.length, 1, "one openPage");
+        same([opened[0].page, opened[0].section], ["settings", "extensions"], "the Extensions section opens");
+
+        show(1, "https://a.example/", {
+            pinnedExtensions: [{ id: ext, name: "Notes", icon: "data:image/png;base64,AAAA" }],
+        });
+        var box = el("pinned-extensions");
+        same([box.hidden, box.children.length], [false, 1], "a pinned button");
+        var btn = box.children[0];
+        same([btn.className, btn.title, btn.dataset.extId, btn.children[0].src], ["icon-btn pinned-ext-btn", "Notes", ext, "data:image/png;base64,AAAA"], "icon and name");
+        btn.closest = function (q) { return q === ".pinned-ext-btn" ? btn : null; };
+        fire(box, "click", { target: btn });
+        same(messages("openPinnedExtension").pop(), { cmd: "openPinnedExtension", id: ext }, "click opens it");
+        sent.length = 0;
+        fire(el("tool-row"), "contextmenu", { target: btn, clientX: 12, clientY: 34 });
+        same(messages("toolbarContextMenu").pop(), { cmd: "toolbarContextMenu", button: "extension:" + ext, x: 12, y: 34 }, "right-click menu");
+
+        show(1, "https://a.example/", { pinnedExtensions: [{ id: ext, name: "Notes", icon: "data:image/png;base64,AAAA" }], isPrivate: true });
+        same(box.hidden, true, "not in a private window");
+        show(1, "https://a.example/", { pinnedExtensions: [] });
+        same(box.hidden, true, "none pinned");
+    "#);
+}
+
 /// Three tabs in the strip, the second one asleep. `more` goes into the state.
 const STRIP: &str = r#"
     var strip = document.getElementById("tabs"), A = "https://a.example/";

@@ -7,11 +7,12 @@
 //! that file fresh and saves it again, so a second window cannot hide or
 //! overwrite what another window added.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{Browser, UserEvent};
+use super::{Browser, News, UserEvent};
 use crate::extensions::{self, ExtensionMeta, ExtensionStore, Manifest};
 use crate::i18n;
 use crate::ipc::{Capability, ExtensionPage};
@@ -51,6 +52,10 @@ pub enum ExtensionEvent {
         folder: PathBuf,
         manifest: Manifest,
         result: Result<EngineExtension, String>,
+    },
+    /// The engine answered the startup query for the toolbar buttons.
+    Synced {
+        result: Result<Vec<EngineExtension>, String>,
     },
     /// A Chrome Web Store CRX download was unpacked on a worker thread.
     Unpacked {
@@ -113,6 +118,7 @@ impl Browser {
                     "popup": meta.popup.clone(),
                     "options": meta.options.clone(),
                     "folder": meta.folder.clone(),
+                    "pinned": meta.pinned,
                 }));
             }
             list.sort_by(|a, b| {
@@ -142,9 +148,59 @@ impl Browser {
         self.send_to_page(tab, cap, &json!({ "type": "extensionToast", "message": message }));
     }
 
-    fn save_extensions(&self, store: &ExtensionStore) {
-        if !self.is_private() && self.storage_policy.allows_config_write() {
-            self.save_file(self.paths.extensions_file(), store);
+    /// Save extension metadata before any engine reply or Settings refresh can
+    /// read it again. The file is small and changes only after a person acts.
+    fn save_extensions(&mut self, store: &ExtensionStore) {
+        if !self.is_private() && self.storage_policy.allows_config_write()
+            && let Err(error) = store.save(&self.paths.extensions_file())
+        {
+            tracing::error!("could not save browser extensions: {error}");
+        }
+        self.update_pinned_extensions(store);
+    }
+
+    fn tell_extension_windows(&self) {
+        self.tell_windows(News::Extensions {
+            pinned: self.pinned_extensions.clone(),
+            enabled: self.extension_enabled.clone(),
+        });
+    }
+
+    /// Load the pinned buttons of the toolbar and ask the engine which of them
+    /// are enabled. The list arrives as [`ExtensionEvent::Synced`].
+    pub(super) fn sync_pinned_extensions(&mut self) {
+        if self.is_private() {
+            return;
+        }
+        let store = self.extension_store();
+        self.update_pinned_extensions(&store);
+        if self.pinned_extensions.is_empty() || !platform::extensions_supported() {
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let window = self.views.window_id();
+        self.views.engine().extensions_list(move |result| {
+            let _ = proxy.send_event(UserEvent::Extensions {
+                window,
+                event: ExtensionEvent::Synced { result },
+            });
+        });
+    }
+
+    fn update_pinned_extensions(&mut self, store: &ExtensionStore) {
+        let next: Vec<ExtensionMeta> = store.extensions.iter().filter(|meta| meta.pinned).cloned().collect();
+        if next != self.pinned_extensions {
+            self.pinned_extensions = next;
+            self.chrome_dirty = true;
+        }
+    }
+
+    fn update_extension_enabled(&mut self, items: &[EngineExtension]) {
+        let next: HashMap<String, bool> =
+            items.iter().map(|ext| (ext.id.to_ascii_lowercase(), ext.enabled)).collect();
+        if next != self.extension_enabled {
+            self.extension_enabled = next;
+            self.chrome_dirty = true;
         }
     }
 
@@ -177,7 +233,7 @@ impl Browser {
         }
     }
 
-    fn refresh_all_extension_views(&mut self) {
+    pub(super) fn refresh_all_extension_views(&mut self) {
         for tab in self.tabs_showing(InternalPage::Settings) {
             self.refresh_extensions(tab, Capability::Settings);
         }
@@ -405,6 +461,45 @@ impl Browser {
         });
     }
 
+    pub(super) fn set_extension_pinned(&mut self, tab: TabId, cap: Capability, id: String, pinned: bool) {
+        if self.is_private() || !platform::extensions_supported() {
+            self.send_extensions(tab, cap, &[]);
+            return;
+        }
+        if !extensions::id_valid(&id) {
+            let message = self.ext_text("settings.extensions.errNotFound");
+            self.send_extension_error(tab, cap, &message);
+            return;
+        }
+        let mut store = self.extension_store();
+        let Some(meta) = store.extensions.iter_mut().find(|meta| meta.id.eq_ignore_ascii_case(&id)) else {
+            let message = self.ext_text("settings.extensions.errNotFound");
+            self.send_extension_error(tab, cap, &message);
+            return;
+        };
+        meta.pinned = pinned;
+        if pinned
+            && let Ok(manifest) = extensions::read_manifest(Path::new(&meta.folder))
+        {
+            // Refresh the icon and pages for extensions that were added earlier.
+            if !manifest.popup.is_empty() {
+                meta.popup = manifest.popup;
+            }
+            if !manifest.options.is_empty() {
+                meta.options = manifest.options;
+            }
+            if !manifest.icon.is_empty() {
+                meta.icon = manifest.icon;
+            }
+        }
+        self.save_extensions(&store);
+        self.tell_extension_windows();
+        let key = if pinned { "settings.extensions.pinned" } else { "settings.extensions.unpinned" };
+        let message = self.ext_text(key);
+        self.send_extension_toast(tab, cap, &message);
+        self.refresh_extension_views((tab, cap));
+    }
+
     pub(super) fn remove_extension(&mut self, tab: TabId, cap: Capability, id: String) {
         if self.is_private() || !platform::extensions_supported() {
             self.send_extensions(tab, cap, &[]);
@@ -480,8 +575,76 @@ impl Browser {
         self.open_tab(&url, Placement::AfterActive);
     }
 
+    /// Open the popup (or options page) of an extension pinned to the toolbar.
+    pub(super) fn open_pinned_extension(&mut self, id: &str) {
+        if self.is_private() || !platform::extensions_supported() || !extensions::id_valid(id) {
+            return;
+        }
+        if self.extension_enabled.get(&id.to_ascii_lowercase()).is_some_and(|enabled| !enabled) {
+            return;
+        }
+        let meta = self
+            .pinned_extensions
+            .iter()
+            .find(|meta| meta.id.eq_ignore_ascii_case(id))
+            .cloned()
+            .or_else(|| self.extension_store().get(id).cloned());
+        let Some(meta) = meta else { return };
+        let page = if !meta.popup.is_empty() {
+            Some(meta.popup.as_str())
+        } else if !meta.options.is_empty() {
+            Some(meta.options.as_str())
+        } else {
+            None
+        };
+        match page.and_then(|path| extensions::page_url(&meta.id, path)) {
+            Some(url) => {
+                self.open_tab(&url, Placement::AfterActive);
+            }
+            None => self.open_internal_with_hash(InternalPage::Settings, "extensions"),
+        }
+    }
+
+    /// Hide an extension from the toolbar (right-click on its button).
+    pub(super) fn unpin_extension(&mut self, id: &str) {
+        if self.is_private() || !platform::extensions_supported() || !extensions::id_valid(id) {
+            return;
+        }
+        let mut store = self.extension_store();
+        let changed = match store.extensions.iter_mut().find(|meta| meta.id.eq_ignore_ascii_case(id)) {
+            Some(meta) => {
+                meta.pinned = false;
+                true
+            }
+            None => false,
+        };
+        if !changed {
+            return;
+        }
+        self.save_extensions(&store);
+        self.tell_extension_windows();
+        self.refresh_all_extension_views();
+    }
+
     pub(super) fn on_extension_event(&mut self, event: ExtensionEvent) {
         match event {
+            ExtensionEvent::Synced { result } => {
+                if self.is_private() {
+                    return;
+                }
+                match result {
+                    Ok(items) => {
+                        self.update_extension_enabled(&items);
+                        let mut store = self.extension_store();
+                        if store.retain_existing_folders() {
+                            self.save_extensions(&store);
+                        } else {
+                            self.update_pinned_extensions(&store);
+                        }
+                    }
+                    Err(error) => tracing::warn!("could not sync browser extensions: {error}"),
+                }
+            }
             ExtensionEvent::Listed { reply, result } => {
                 if self.is_private() {
                     self.send_extensions(reply.0, reply.1, &[]);
@@ -495,7 +658,10 @@ impl Browser {
                         let mut store = self.extension_store();
                         if store.retain_existing_folders() {
                             self.save_extensions(&store);
+                        } else {
+                            self.update_pinned_extensions(&store);
                         }
+                        self.update_extension_enabled(&items);
                         self.send_extensions(reply.0, reply.1, &items);
                     }
                     Err(error) => {
@@ -514,11 +680,16 @@ impl Browser {
                         folder: folder.to_string_lossy().into_owned(),
                         popup: manifest.popup,
                         options: manifest.options,
+                        pinned: false,
+                        icon: manifest.icon,
                     };
                     let added_name = meta.name.clone();
                     let mut store = self.extension_store();
                     store.upsert(meta);
                     self.save_extensions(&store);
+                    self.extension_enabled.insert(ext.id.to_ascii_lowercase(), ext.enabled);
+                    self.chrome_dirty = true;
+                    self.tell_extension_windows();
                     let message = self.ext_text("settings.extensions.added");
                     self.send_extension_toast(reply.0, reply.1, &format!("{added_name} — {message}"));
                     self.refresh_extension_views(reply);
@@ -533,6 +704,9 @@ impl Browser {
                     if !enabled {
                         self.close_extension_tabs(&id);
                     }
+                    self.extension_enabled.insert(id.to_ascii_lowercase(), enabled);
+                    self.chrome_dirty = true;
+                    self.tell_extension_windows();
                     let key = if enabled { "settings.extensions.enabled" } else { "settings.extensions.disabled" };
                     let message = self.ext_text(key);
                     self.send_extension_toast(reply.0, reply.1, &message);
@@ -547,10 +721,15 @@ impl Browser {
             ExtensionEvent::Removed { reply, id, result } => match result {
                 Ok(()) => {
                     self.close_extension_tabs(&id);
+                    self.extension_enabled.remove(&id.to_ascii_lowercase());
+                    self.chrome_dirty = true;
                     let mut store = self.extension_store();
                     if store.remove(&id) {
                         self.save_extensions(&store);
+                    } else {
+                        self.update_pinned_extensions(&store);
                     }
+                    self.tell_extension_windows();
                     let message = self.ext_text("settings.extensions.removed");
                     self.send_extension_toast(reply.0, reply.1, &message);
                     self.refresh_extension_views(reply);
@@ -567,19 +746,31 @@ impl Browser {
                     if !previous_id.eq_ignore_ascii_case(&ext.id) {
                         self.close_extension_tabs(&ext.id);
                     }
-                    let meta = ExtensionMeta {
+                    let mut store = self.extension_store();
+                    let old = store.get(&previous_id).cloned();
+                    let mut meta = ExtensionMeta {
                         id: ext.id.clone(),
                         name: display_name(&ext, &manifest.name),
                         folder: folder.to_string_lossy().into_owned(),
                         popup: manifest.popup,
                         options: manifest.options,
+                        pinned: old.as_ref().is_some_and(|meta| meta.pinned),
+                        icon: manifest.icon,
                     };
-                    let mut store = self.extension_store();
+                    if meta.icon.is_empty()
+                        && let Some(old) = &old
+                    {
+                        meta.icon = old.icon.clone();
+                    }
                     if !previous_id.eq_ignore_ascii_case(&ext.id) {
                         store.remove(&previous_id);
+                        self.extension_enabled.remove(&previous_id.to_ascii_lowercase());
                     }
                     store.upsert(meta);
+                    self.extension_enabled.insert(ext.id.to_ascii_lowercase(), ext.enabled);
+                    self.chrome_dirty = true;
                     self.save_extensions(&store);
+                    self.tell_extension_windows();
                     let message = self.ext_text("settings.extensions.reloaded");
                     self.send_extension_toast(reply.0, reply.1, &message);
                     self.refresh_extension_views(reply);
@@ -599,23 +790,35 @@ impl Browser {
             },
             ExtensionEvent::Installed { folder, backup, manifest, previous_id, retry_add, result } => match result {
                 Ok(ext) => {
-                    let meta = ExtensionMeta {
+                    let mut store = self.extension_store();
+                    let old = previous_id.as_deref().and_then(|id| store.get(id)).cloned();
+                    let mut meta = ExtensionMeta {
                         id: ext.id.clone(),
                         name: display_name(&ext, &manifest.name),
                         folder: folder.to_string_lossy().into_owned(),
                         popup: manifest.popup,
                         options: manifest.options,
+                        pinned: old.as_ref().is_some_and(|meta| meta.pinned),
+                        icon: manifest.icon,
                     };
+                    if meta.icon.is_empty()
+                        && let Some(old) = &old
+                    {
+                        meta.icon = old.icon.clone();
+                    }
                     let added_name = meta.name.clone();
-                    let mut store = self.extension_store();
                     if let Some(previous) = &previous_id
                         && !previous.eq_ignore_ascii_case(&ext.id)
                     {
                         store.remove(previous);
+                        self.extension_enabled.remove(&previous.to_ascii_lowercase());
                     }
                     let existed = previous_id.is_some() || store.get(&ext.id).is_some();
                     store.upsert(meta);
+                    self.extension_enabled.insert(ext.id.to_ascii_lowercase(), ext.enabled);
+                    self.chrome_dirty = true;
                     self.save_extensions(&store);
+                    self.tell_extension_windows();
                     if let Some(backup) = backup {
                         let _ = std::fs::remove_dir_all(backup);
                     }

@@ -458,6 +458,10 @@ a.kv {
   margin-left: 8px;
 }
 
+.row-action[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 .extension-row .row-tools {
   flex-wrap: wrap;
   justify-content: flex-end;

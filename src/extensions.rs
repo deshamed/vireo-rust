@@ -7,6 +7,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -15,6 +17,8 @@ pub const EXTENSIONS_FILE: &str = "extensions.json";
 pub const MIN_WEBVIEW2: &str = "120.0.2210.55";
 pub const MAX_EXTENSIONS: usize = 64;
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_ICON_BYTES: u64 = 32 * 1024;
+const MAX_ICON_URL: usize = 48 * 1024;
 
 /// What we remember about an extension between starts. The engine supplies its
 /// current name and enabled state.
@@ -31,6 +35,12 @@ pub struct ExtensionMeta {
     pub popup: String,
     #[serde(default)]
     pub options: String,
+    /// Shown as a button in the toolbar.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Small data URL of the extension icon, empty when it has none.
+    #[serde(default)]
+    pub icon: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -66,6 +76,7 @@ impl ExtensionStore {
             meta.name = meta.name.trim().chars().take(80).collect();
             meta.popup = sanitize_page(&meta.popup).unwrap_or_default();
             meta.options = sanitize_page(&meta.options).unwrap_or_default();
+            meta.icon = sanitize_icon(&meta.icon);
             if !id_valid(&meta.id) || meta.folder.is_empty() || meta.folder.len() > 1024 {
                 continue;
             }
@@ -85,8 +96,15 @@ impl ExtensionStore {
         self.extensions.iter().find(|meta| meta.id.eq_ignore_ascii_case(id))
     }
 
-    /// Add or replace the entry for `meta`'s id.
-    pub fn upsert(&mut self, meta: ExtensionMeta) {
+    /// Add or replace the entry for `meta`'s id. A reload keeps the pin state
+    /// and the old icon when the manifest no longer supplies one.
+    pub fn upsert(&mut self, mut meta: ExtensionMeta) {
+        if let Some(old) = self.extensions.iter().find(|old| old.id.eq_ignore_ascii_case(&meta.id)) {
+            meta.pinned = old.pinned;
+            if meta.icon.is_empty() {
+                meta.icon = old.icon.clone();
+            }
+        }
         self.extensions.retain(|old| !old.id.eq_ignore_ascii_case(&meta.id));
         self.extensions.push(meta);
         *self = std::mem::take(self).sanitized();
@@ -123,6 +141,8 @@ pub struct Manifest {
     pub name: String,
     pub popup: String,
     pub options: String,
+    /// Data URL of the toolbar icon, empty when none can be read.
+    pub icon: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,10 +182,10 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, ManifestError> {
     let bytes = fs::read(&file).map_err(|_| ManifestError::Unreadable)?;
     let text = String::from_utf8_lossy(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes));
     let json: Value = serde_json::from_str(&text).map_err(|_| ManifestError::InvalidJson)?;
-    manifest_from_json(&json, folder.file_name().and_then(|n| n.to_str()).unwrap_or("Extension"))
+    manifest_from_json(&json, folder.file_name().and_then(|n| n.to_str()).unwrap_or("Extension"), folder)
 }
 
-fn manifest_from_json(json: &Value, folder_name: &str) -> Result<Manifest, ManifestError> {
+fn manifest_from_json(json: &Value, folder_name: &str, folder: &Path) -> Result<Manifest, ManifestError> {
     let version = json.get("manifest_version").and_then(Value::as_u64).unwrap_or(0);
     if version != 2 && version != 3 {
         return Err(ManifestError::UnsupportedVersion);
@@ -195,7 +215,113 @@ fn manifest_from_json(json: &Value, folder_name: &str) -> Result<Manifest, Manif
         &["page_action", "default_popup"],
     ])?;
     let options = first_page(json, &[&["options_ui", "page"], &["options_page"]])?;
-    Ok(Manifest { name, popup, options })
+    let icon = manifest_icon(json, folder);
+    Ok(Manifest { name, popup, options, icon })
+}
+
+/// Icon files in order of preference: the action icon first, then `icons`.
+fn icon_candidates(json: &Value) -> Vec<String> {
+    let mut candidates = Vec::new();
+    for path in [
+        &["action", "default_icon"][..],
+        &["browser_action", "default_icon"][..],
+        &["page_action", "default_icon"][..],
+        &["icons"][..],
+    ] {
+        let mut value = json;
+        let mut missing = false;
+        for part in path {
+            match value.get(*part) {
+                Some(next) => value = next,
+                None => {
+                    missing = true;
+                    break;
+                }
+            }
+        }
+        if missing || value.is_null() {
+            continue;
+        }
+        collect_icon_paths(value, &mut candidates);
+    }
+    candidates
+}
+
+fn collect_icon_paths(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(raw) => {
+            if let Some(path) = sanitize_page(raw) {
+                out.push(path);
+            }
+        }
+        Value::Object(map) => {
+            let mut entries: Vec<(u32, String)> = map
+                .iter()
+                .filter_map(|(key, val)| Some((key.trim().parse::<u32>().unwrap_or(0), val.as_str()?.to_string())))
+                .collect();
+            entries.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+            for (_, raw) in entries {
+                if let Some(path) = sanitize_page(&raw) {
+                    out.push(path);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn manifest_icon(json: &Value, folder: &Path) -> String {
+    for path in icon_candidates(json) {
+        let file = folder.join(&path);
+        let Ok(meta) = fs::metadata(&file) else { continue };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_ICON_BYTES {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&file) else { continue };
+        let Some(mime) = image_mime(&bytes) else { continue };
+        if bytes.len() > MAX_ICON_BYTES as usize {
+            continue;
+        }
+        return format!("data:{mime};base64,{}", BASE64.encode(&bytes));
+    }
+    String::new()
+}
+
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 4 && bytes[..4] == [0, 0, 1, 0] {
+        Some("image/x-icon")
+    } else {
+        None
+    }
+}
+
+/// Keep only small raster data URLs of the allowed types.
+fn sanitize_icon(raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.len() > MAX_ICON_URL {
+        return String::new();
+    }
+    let Some((meta, data)) = raw.split_once(',') else { return String::new() };
+    let allowed = matches!(
+        meta,
+        "data:image/png;base64"
+            | "data:image/jpeg;base64"
+            | "data:image/webp;base64"
+            | "data:image/gif;base64"
+            | "data:image/x-icon;base64"
+    );
+    if !allowed || data.is_empty() || !data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')) {
+        return String::new();
+    }
+    raw.to_string()
 }
 
 fn first_page(json: &Value, paths: &[&[&str]]) -> Result<String, ManifestError> {
@@ -568,6 +694,58 @@ mod tests {
     }
 
     #[test]
+    fn manifest_icon_becomes_a_small_safe_data_url() {
+        let dir = temp_dir("icon");
+        let png = b"\x89PNG\r\n\x1a\n1234";
+        fs::write(dir.join("icon.png"), png).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{"manifest_version":3,"name":"Icon Test","action":{"default_icon":{"16":"icon.png"}}}"#,
+        )
+        .unwrap();
+        let manifest = read_manifest(&dir).unwrap();
+        assert_eq!(manifest.icon, format!("data:image/png;base64,{}", BASE64.encode(png)));
+
+        // An icon path that leaves the folder is ignored, not read.
+        let secret = dir.parent().unwrap().join("vireo-ext-secret.png");
+        fs::write(&secret, png).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{"manifest_version":3,"name":"Bad Icon","icons":{"48":"../vireo-ext-secret.png"}}"#,
+        )
+        .unwrap();
+        assert!(read_manifest(&dir).unwrap().icon.is_empty());
+        let _ = fs::remove_file(&secret);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitized_icons_reject_other_data_and_keep_pin_state_on_upsert() {
+        let id = "c".repeat(32);
+        let good = ExtensionMeta {
+            id: id.clone(),
+            name: "Old".into(),
+            folder: "C:/ext/icon".into(),
+            popup: String::new(),
+            options: String::new(),
+            pinned: true,
+            icon: "data:image/png;base64,iVBORw0KGgo=".into(),
+        };
+        let bad = ExtensionMeta { icon: "javascript:alert(1)".into(), ..good.clone() };
+        let store = ExtensionStore { extensions: vec![bad] }.sanitized();
+        assert!(store.extensions[0].icon.is_empty());
+        assert!(store.extensions[0].pinned);
+
+        let mut store = ExtensionStore::default();
+        store.upsert(good.clone());
+        store.upsert(ExtensionMeta { name: "New".into(), icon: String::new(), ..good });
+        assert_eq!(store.extensions.len(), 1);
+        assert_eq!(store.extensions[0].name, "New");
+        assert!(store.extensions[0].pinned, "a reload keeps the pin");
+        assert!(!store.extensions[0].icon.is_empty(), "a reload keeps the old icon");
+    }
+
+    #[test]
     fn manifest_version_2_reads_browser_action_and_options_page() {
         let dir = temp_dir("mv2");
         // A UTF-8 BOM in front of the manifest must not break parsing.
@@ -652,6 +830,8 @@ mod tests {
             folder: "C:/ext/good".into(),
             popup: "./popup.html".into(),
             options: "../options.html".into(),
+            pinned: true,
+            icon: "data:image/png;base64,iVBORw0KGgo=".into(),
         };
         let store = ExtensionStore {
             extensions: vec![
@@ -664,6 +844,8 @@ mod tests {
         assert_eq!(store.extensions.len(), 1);
         assert_eq!(store.extensions[0].popup, "popup.html");
         assert_eq!(store.extensions[0].options, "");
+        assert!(store.extensions[0].pinned, "pin state survives a round trip");
+        assert_eq!(store.extensions[0].icon, "data:image/png;base64,iVBORw0KGgo=");
         store.save(&path).unwrap();
         assert_eq!(ExtensionStore::load(&path), store);
         let _ = fs::remove_dir_all(&dir);
@@ -684,6 +866,8 @@ mod tests {
                     folder: present.to_string_lossy().into_owned(),
                     popup: String::new(),
                     options: String::new(),
+                    pinned: false,
+                    icon: String::new(),
                 },
                 ExtensionMeta {
                     id: "b".repeat(32),
@@ -691,6 +875,8 @@ mod tests {
                     folder: gone.to_string_lossy().into_owned(),
                     popup: String::new(),
                     options: String::new(),
+                    pinned: false,
+                    icon: String::new(),
                 },
             ],
         };
@@ -712,6 +898,8 @@ mod tests {
                 folder: format!("C:/ext/{index}"),
                 popup: String::new(),
                 options: String::new(),
+                pinned: false,
+                icon: String::new(),
             });
         }
         let store = ExtensionStore { extensions }.sanitized();

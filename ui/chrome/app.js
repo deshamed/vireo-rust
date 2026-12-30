@@ -18,6 +18,7 @@
     splitBtn: $("split-btn"),
     capture: $("capture"),
     timeMachine: $("time-machine"),
+    pinnedExtensions: $("pinned-extensions"),
     extensionsBtn: $("extensions-btn"),
     sidebarToggle: $("sidebar-toggle"),
     sidebar: $("sidebar"),
@@ -738,6 +739,60 @@
   // Toolbar
   // ------------------------------------------------------------------
 
+  var pinnedExtensionSig = "";
+  var PINNED_ICON_RE = /^data:image\/(?:png|jpeg|webp|gif|x-icon);base64,[A-Za-z0-9+/=]+$/;
+  var PUZZLE_ICON = "M6.2 2.8h2.5a1 1 0 0 1 1 1v.8a1.3 1.3 0 1 1 1.7 1.7h.8a1 1 0 0 1 1 1v2.4h-.8a1.3 1.3 0 1 0 0 1.7h.8v1.8a1 1 0 0 1-1 1H8.9v-.8a1.3 1.3 0 1 0-1.7 0v.8H4.5a1 1 0 0 1-1-1V9.5h.8a1.3 1.3 0 1 0 0-1.7h-.8V3.8a1 1 0 0 1 1-1Z";
+
+  function renderPinnedExtensions(show) {
+    var list = Array.isArray(state.pinnedExtensions) ? state.pinnedExtensions : [];
+    var visible = show && list.length > 0;
+    els.pinnedExtensions.hidden = !visible;
+    if (!visible) {
+      if (pinnedExtensionSig !== "") {
+        els.pinnedExtensions.textContent = "";
+        pinnedExtensionSig = "";
+      }
+      return;
+    }
+    var sig = JSON.stringify(list.map(function (ext) {
+      var icon = ext && typeof ext.icon === "string" && PINNED_ICON_RE.test(ext.icon) ? ext.icon : "";
+      return [ext && ext.id, ext && ext.name, icon];
+    }));
+    if (sig === pinnedExtensionSig) return;
+    pinnedExtensionSig = sig;
+    var frag = document.createDocumentFragment();
+    list.forEach(function (ext) {
+      if (!ext || typeof ext.id !== "string" || !/^[a-p]{32}$/.test(ext.id)) return;
+      var name = typeof ext.name === "string" && ext.name ? ext.name : ext.id;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "icon-btn pinned-ext-btn";
+      btn.dataset.extId = ext.id;
+      btn.title = name;
+      btn.setAttribute("aria-label", name);
+      if (typeof ext.icon === "string" && PINNED_ICON_RE.test(ext.icon)) {
+        var img = document.createElement("img");
+        img.className = "pinned-ext-icon";
+        img.alt = "";
+        img.draggable = false;
+        img.src = ext.icon;
+        btn.appendChild(img);
+      } else {
+        var ns = "http://www.w3.org/2000/svg";
+        var svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("class", "icon");
+        svg.setAttribute("viewBox", "0 0 16 16");
+        svg.setAttribute("aria-hidden", "true");
+        var path = document.createElementNS(ns, "path");
+        path.setAttribute("d", PUZZLE_ICON);
+        svg.appendChild(path);
+        btn.appendChild(svg);
+      }
+      frag.appendChild(btn);
+    });
+    els.pinnedExtensions.replaceChildren(frag);
+  }
+
   function renderToolbar() {
     var a = state.appearance || {};
     var tb = a.toolbarButtons && typeof a.toolbarButtons === "object" ? a.toolbarButtons : {};
@@ -776,6 +831,7 @@
     els.timeMachine.hidden = !tb.timeMachine || !!state.isPrivate;
     els.timeMachine.classList.toggle("has-snapshots", !!state.hasSnapshots);
     els.extensionsBtn.hidden = tb.extensions === false || !!state.isPrivate;
+    renderPinnedExtensions(!state.isPrivate && !state.app);
     els.splitBtn.hidden = !tb.splitView;
     els.splitBtn.classList.toggle("on", !!state.split);
     els.splitBtn.disabled = tabs < 2 && !state.split;
@@ -1809,7 +1865,14 @@
   els.capture.addEventListener("click", function () { MB.send({ cmd: "capturePage" }); });
   els.tabCount.addEventListener("click", function () { openPanel("tabSearch", els.tabCount); });
   els.statsBtn.addEventListener("click", function () { MB.send({ cmd: "openPage", page: "stats" }); });
-  els.extensionsBtn.addEventListener("click", function () { MB.send({ cmd: "openExtensions" }); });
+  els.pinnedExtensions.addEventListener("click", function (e) {
+    var btn = e.target.closest(".pinned-ext-btn");
+    if (!btn || !btn.dataset.extId) return;
+    MB.send({ cmd: "openPinnedExtension", id: btn.dataset.extId });
+  });
+  els.extensionsBtn.addEventListener("click", function () {
+    MB.send({ cmd: "openPage", page: "settings", section: "extensions" });
+  });
   els.settings.addEventListener("click", function () { MB.send({ cmd: "openSettings" }); });
   els.sleep.addEventListener("click", function () { MB.send({ cmd: "sleepInactiveTabs" }); });
   els.zoom.addEventListener("click", function () { MB.send({ cmd: "zoomReset" }); });
@@ -2117,8 +2180,11 @@
     ) {
       return;
     }
-    var btn = target && target.closest ? target.closest(TOOLBAR_CTX_SELECTOR) : null;
-    var key = btn ? TOOLBAR_CTX_MAP[btn.id] || null : null;
+    var pinned = target && target.closest ? target.closest(".pinned-ext-btn") : null;
+    var btn = pinned || (target && target.closest ? target.closest(TOOLBAR_CTX_SELECTOR) : null);
+    var key = pinned
+      ? (pinned.dataset.extId ? "extension:" + pinned.dataset.extId : null)
+      : btn ? TOOLBAR_CTX_MAP[btn.id] || null : null;
     e.preventDefault();
     e.stopPropagation();
     if (state.app) return;

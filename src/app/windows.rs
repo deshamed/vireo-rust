@@ -3,13 +3,14 @@
 //! them, and from each other.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use super::{Browser, UserEvent, session_of};
 use crate::adblock::AdBlockConfig;
 use crate::config::{Config, Session};
+use crate::extensions::ExtensionMeta;
 use crate::memory::Cleanup;
 use crate::storage::StorageEvent;
 use crate::userscripts::UserScriptRule;
@@ -101,6 +102,11 @@ pub enum News {
     Downloads { cleared: bool },
     /// The vault is gone: a window that has it open must not write to it any more.
     VaultErased,
+    /// An extension was pinned, enabled, added, or removed: the toolbar buttons change.
+    Extensions {
+        pinned: Vec<ExtensionMeta>,
+        enabled: HashMap<String, bool>,
+    },
 }
 
 impl Browser {
@@ -171,6 +177,15 @@ impl Browser {
             News::ForgetVisits => self.forget_visits(),
             News::Downloads { cleared } => self.read_downloads_again(cleared),
             News::VaultErased => self.close_erased_vault(),
+            News::Extensions { pinned, enabled } => {
+                let changed = pinned != self.pinned_extensions || enabled != self.extension_enabled;
+                self.pinned_extensions = pinned;
+                self.extension_enabled = enabled;
+                if changed {
+                    self.chrome_dirty = true;
+                }
+                self.refresh_all_extension_views();
+            }
         }
     }
 

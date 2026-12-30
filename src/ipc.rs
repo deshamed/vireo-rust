@@ -773,6 +773,15 @@ pub enum IpcMessage {
         id: String,
         page: ExtensionPage,
     },
+    /// Show or hide an extension on the toolbar.
+    SetExtensionPinned {
+        id: String,
+        pinned: bool,
+    },
+    /// Open the popup or options page of an extension pinned to the toolbar.
+    OpenPinnedExtension {
+        id: String,
+    },
     /// Trigger an on-demand lightweight GitHub Releases update check.
     CheckForUpdates,
     /// Toggle Memory Saver directly from the About page.
@@ -1053,6 +1062,8 @@ impl IpcMessage {
             | Self::RemoveExtension { .. }
             | Self::ReloadExtension { .. }
             | Self::OpenExtensionPage { .. }
+            | Self::SetExtensionPinned { .. }
+            | Self::OpenPinnedExtension { .. }
             | Self::SaveQuickLinks { .. }
             | Self::SaveNotes { .. }
             | Self::SetNewTabWallpaper { .. }
@@ -1318,6 +1329,7 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::Stop
                 | M::Home
                 | M::OpenSettings
+                | M::OpenPinnedExtension { .. }
                 | M::SleepInactiveTabs
                 | M::FocusPage
                 | M::MoveTab { .. }
@@ -1434,6 +1446,7 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::RemoveExtension { .. }
                 | M::ReloadExtension { .. }
                 | M::OpenExtensionPage { .. }
+                | M::SetExtensionPinned { .. }
                 | M::UpdateAdblockLists
                 | M::OpenDefaultApps
                 | M::CheckForUpdates
@@ -2285,7 +2298,8 @@ mod tests {
         let remove = format!(r#"{{"cmd":"removeExtension","id":"{id}"}}"#);
         let reload = format!(r#"{{"cmd":"reloadExtension","id":"{id}"}}"#);
         let open = format!(r#"{{"cmd":"openExtensionPage","id":"{id}","page":"options"}}"#);
-        let all = [listing, add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str()];
+        let pin = format!(r#"{{"cmd":"setExtensionPinned","id":"{id}","pinned":true}}"#);
+        let all = [listing, add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str(), pin.as_str()];
         for body in all {
             assert!(authorize(Capability::Settings, body, None).is_ok(), "{body}");
             for denied in [
@@ -2303,9 +2317,29 @@ mod tests {
         }
         let list = authorize(Capability::Settings, listing, None).unwrap();
         assert!(!list.is_action() && list.allowed_in_private(), "listing is read-only");
-        for body in [add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str()] {
+        for body in [add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str(), pin.as_str()] {
             let msg = authorize(Capability::Settings, body, None).unwrap();
             assert!(msg.is_action() && !msg.allowed_in_private(), "{body}");
+        }
+        // The toolbar may open a pinned extension, but cannot change any metadata.
+        let open_pinned = format!(r#"{{"cmd":"openPinnedExtension","id":"{id}"}}"#);
+        assert_eq!(
+            authorize(Capability::Chrome, &open_pinned, None),
+            Ok(IpcMessage::OpenPinnedExtension { id: id.clone() })
+        );
+        let msg = authorize(Capability::Chrome, &open_pinned, None).unwrap();
+        assert!(msg.is_action() && !msg.allowed_in_private());
+        for denied in [
+            Capability::Settings,
+            Capability::Overlay,
+            Capability::Web,
+            Capability::History,
+            Capability::Downloads,
+            Capability::About,
+            Capability::Welcome,
+            Capability::Passwords,
+        ] {
+            assert_eq!(authorize(denied, &open_pinned, Some("t")), Err(Denied::NotAllowed), "{denied:?}");
         }
         // Only the two named pages exist, and ids are plain strings validated again by Rust.
         assert_eq!(
