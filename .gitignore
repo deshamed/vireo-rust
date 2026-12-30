@@ -1,4 +1,6 @@
 /target
+.env
+.env.*
 *.json.corrupt
 .DS_Store
 __pycache__/

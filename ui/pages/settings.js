@@ -1082,6 +1082,7 @@
     splitView: "btnSplitView",
     capture: "btnCapture",
     timeMachine: "btnTimeMachine",
+    extensions: "btnExtensions",
     downloads: "btnDownloads",
     privateWindow: "btnPrivate",
     stats: "btnStats",

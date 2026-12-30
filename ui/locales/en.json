@@ -59,7 +59,8 @@
     "capture": "Save a picture of this page",
     "tabCountOne": "{count} open tab. Click to search tabs.",
     "tabCountOther": "{count} open tabs. Click to search tabs.",
-    "timeMachine": "Time Machine"
+    "timeMachine": "Time Machine",
+    "extensions": "Extensions"
   },
   "tabs": {
     "groupDefaultName": "Group",
@@ -405,7 +406,8 @@
       "showEngineIconHint": "At the start of the bar, on a new tab and while you type.",
       "inlineCompletion": "Complete addresses while you type",
       "inlineCompletionHint": "With pages from your history and bookmarks.",
-      "btnTimeMachine": "Time Machine"
+      "btnTimeMachine": "Time Machine",
+      "btnExtensions": "Extensions"
     },
     "performance": {
       "memorySaver": "Memory Saver",
@@ -675,7 +677,7 @@
     },
     "extensions": {
       "privateNotice": "Extensions don't load in private windows. Open a normal window to add or change them.",
-      "description": "Add unpacked extensions (Manifest V2 or V3) and control what runs in the normal profile.",
+      "description": "Add unpacked extensions or download them from the Chrome Web Store. Manifest V2 and V3 are supported.",
       "addButton": "Add extension",
       "empty": "No extensions added yet.",
       "unsupported": "Extensions aren't available on this computer.",
@@ -700,6 +702,7 @@
       "errNoManifest": "That folder has no manifest.json file. Choose an unpacked extension folder.",
       "errUnreadable": "{app} could not read manifest.json in that folder.",
       "errBadManifest": "manifest.json is not valid JSON.",
+      "errBadCrx": "The downloaded file is not a valid Chrome extension.",
       "errUnsupportedVersion": "Only Manifest V2 and V3 extensions are supported.",
       "errMissingName": "manifest.json has no valid name.",
       "errUnsafePath": "The extension's popup or options page points outside its folder.",

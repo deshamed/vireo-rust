@@ -7,7 +7,7 @@
 //! that file fresh and saves it again, so a second window cannot hide or
 //! overwrite what another window added.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -50,6 +50,20 @@ pub enum ExtensionEvent {
         previous_id: String,
         folder: PathBuf,
         manifest: Manifest,
+        result: Result<EngineExtension, String>,
+    },
+    /// A Chrome Web Store CRX download was unpacked on a worker thread.
+    Unpacked {
+        id: String,
+        result: Result<(PathBuf, Manifest), String>,
+    },
+    /// A Chrome Web Store CRX download was unpacked and handed to the engine.
+    Installed {
+        folder: PathBuf,
+        backup: Option<PathBuf>,
+        manifest: Manifest,
+        previous_id: Option<String>,
+        retry_add: bool,
         result: Result<EngineExtension, String>,
     },
 }
@@ -148,6 +162,162 @@ impl Browser {
             .collect();
         for tab in tabs {
             self.close_tab(tab);
+        }
+    }
+
+    fn toast_extension_views(&self, message: &str) {
+        for tab in self.tabs_showing(InternalPage::Settings) {
+            self.send_extension_toast(tab, Capability::Settings, message);
+        }
+    }
+
+    fn error_extension_views(&self, message: &str) {
+        for tab in self.tabs_showing(InternalPage::Settings) {
+            self.send_extension_error(tab, Capability::Settings, message);
+        }
+    }
+
+    fn refresh_all_extension_views(&mut self) {
+        for tab in self.tabs_showing(InternalPage::Settings) {
+            self.refresh_extensions(tab, Capability::Settings);
+        }
+    }
+
+    fn show_chrome_toast(&self, message: &str) {
+        if let Ok(text) = serde_json::to_string(message) {
+            self.views.eval_chrome(&format!("window.mb && window.mb.showToast && window.mb.showToast({text});"));
+        }
+    }
+
+    fn extension_install_failed(&self, message: &str) {
+        tracing::warn!("a downloaded extension could not be installed: {message}");
+        self.error_extension_views(message);
+        self.show_chrome_toast(message);
+    }
+
+    /// A finished `.crx` download from the Chrome Web Store update service is
+    /// unpacked on a worker thread, then moved into the profile and handed to the engine.
+    pub(super) fn install_downloaded_crx(&mut self, path: &Path, url: &str) {
+        if self.is_private() || !platform::extensions_supported() {
+            return;
+        }
+        let Some(id) = extensions::cws_id_from_crx_url(url) else { return };
+        if !path.is_file() {
+            return;
+        }
+        let invalid = self.ext_text("settings.extensions.errBadCrx");
+        let dir = self.paths.extensions_dir();
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            tracing::warn!("could not create the extensions folder: {error}");
+            self.extension_install_failed(&invalid);
+            return;
+        }
+        let staging = dir.join(format!(".{id}.installing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&staging);
+        let thread_staging = staging.clone();
+        let path = path.to_path_buf();
+        let proxy = self.proxy.clone();
+        let window = self.views.window_id();
+        let spawned = std::thread::Builder::new().name("vireo-crx-unpack".into()).spawn(move || {
+            let result = (|| -> Result<(PathBuf, Manifest), &'static str> {
+                let meta = std::fs::metadata(&path).map_err(|_| "settings.extensions.errBadCrx")?;
+                if !meta.is_file() || meta.len() as usize > extensions::MAX_CRX_BYTES {
+                    return Err("settings.extensions.errBadCrx");
+                }
+                let bytes = std::fs::read(&path).map_err(|_| "settings.extensions.errBadCrx")?;
+                extensions::unpack_crx(&bytes, &thread_staging).map_err(|error| error.key())?;
+                match extensions::read_manifest(&thread_staging) {
+                    Ok(manifest) => Ok((thread_staging.clone(), manifest)),
+                    Err(error) => {
+                        let _ = std::fs::remove_dir_all(&thread_staging);
+                        Err(error.key())
+                    }
+                }
+            })();
+            if result.is_err() {
+                let _ = std::fs::remove_dir_all(&thread_staging);
+            }
+            let _ = proxy.send_event(UserEvent::Extensions {
+                window,
+                event: ExtensionEvent::Unpacked { id, result: result.map_err(str::to_string) },
+            });
+        });
+        if let Err(error) = spawned {
+            let _ = std::fs::remove_dir_all(&staging);
+            tracing::warn!("could not start the extension unpacker: {error}");
+            self.extension_install_failed(&invalid);
+        }
+    }
+
+    fn finish_downloaded_crx(&mut self, id: String, staging: PathBuf, manifest: Manifest) {
+        let invalid = self.ext_text("settings.extensions.errBadCrx");
+        let dir = self.paths.extensions_dir();
+        let folder = dir.join(&id);
+        let pid = std::process::id();
+        let backup = if folder.exists() {
+            let backup = dir.join(format!(".{id}.old-{pid}"));
+            let _ = std::fs::remove_dir_all(&backup);
+            if let Err(error) = std::fs::rename(&folder, &backup) {
+                let _ = std::fs::remove_dir_all(&staging);
+                tracing::warn!("could not replace an old extension folder: {error}");
+                self.extension_install_failed(&invalid);
+                return;
+            }
+            Some(backup)
+        } else {
+            None
+        };
+        if let Err(error) = std::fs::rename(&staging, &folder) {
+            if let Some(backup) = &backup {
+                let _ = std::fs::rename(backup, &folder);
+            }
+            let _ = std::fs::remove_dir_all(&staging);
+            tracing::warn!("could not move a new extension folder in place: {error}");
+            self.extension_install_failed(&invalid);
+            return;
+        }
+        let folder_key = extensions::folder_key(&folder.to_string_lossy());
+        let existing_id = self
+            .extension_store()
+            .extensions
+            .iter()
+            .find(|meta| meta.id.eq_ignore_ascii_case(&id) || extensions::folder_key(&meta.folder) == folder_key)
+            .map(|meta| meta.id.clone());
+        let proxy = self.proxy.clone();
+        let window = self.views.window_id();
+        let event_folder = folder.clone();
+        match existing_id {
+            Some(previous_id) => {
+                let reload_id = previous_id.clone();
+                self.views.engine().extensions_reload(&reload_id, &folder, move |result| {
+                    let _ = proxy.send_event(UserEvent::Extensions {
+                        window,
+                        event: ExtensionEvent::Installed {
+                            folder: event_folder,
+                            backup,
+                            manifest,
+                            previous_id: Some(previous_id),
+                            retry_add: true,
+                            result,
+                        },
+                    });
+                });
+            }
+            None => {
+                self.views.engine().extensions_add(&folder, move |result| {
+                    let _ = proxy.send_event(UserEvent::Extensions {
+                        window,
+                        event: ExtensionEvent::Installed {
+                            folder: event_folder,
+                            backup,
+                            manifest,
+                            previous_id: None,
+                            retry_add: false,
+                            result,
+                        },
+                    });
+                });
+            }
         }
     }
 
@@ -418,6 +588,74 @@ impl Browser {
                     let message = self.ext_failure(&error);
                     self.send_extension_error(reply.0, reply.1, &message);
                     self.refresh_extension_views(reply);
+                }
+            },
+            ExtensionEvent::Unpacked { id, result } => match result {
+                Ok((staging, manifest)) => self.finish_downloaded_crx(id, staging, manifest),
+                Err(key) => {
+                    let message = self.ext_text(&key);
+                    self.extension_install_failed(&message);
+                }
+            },
+            ExtensionEvent::Installed { folder, backup, manifest, previous_id, retry_add, result } => match result {
+                Ok(ext) => {
+                    let meta = ExtensionMeta {
+                        id: ext.id.clone(),
+                        name: display_name(&ext, &manifest.name),
+                        folder: folder.to_string_lossy().into_owned(),
+                        popup: manifest.popup,
+                        options: manifest.options,
+                    };
+                    let added_name = meta.name.clone();
+                    let mut store = self.extension_store();
+                    if let Some(previous) = &previous_id
+                        && !previous.eq_ignore_ascii_case(&ext.id)
+                    {
+                        store.remove(previous);
+                    }
+                    let existed = previous_id.is_some() || store.get(&ext.id).is_some();
+                    store.upsert(meta);
+                    self.save_extensions(&store);
+                    if let Some(backup) = backup {
+                        let _ = std::fs::remove_dir_all(backup);
+                    }
+                    let key = if existed { "settings.extensions.reloaded" } else { "settings.extensions.added" };
+                    let message = format!("{added_name} — {}", self.ext_text(key));
+                    self.toast_extension_views(&message);
+                    self.show_chrome_toast(&message);
+                    self.refresh_all_extension_views();
+                }
+                Err(error) => {
+                    if retry_add {
+                        let proxy = self.proxy.clone();
+                        let window = self.views.window_id();
+                        let event_folder = folder.clone();
+                        self.views.engine().extensions_add(&folder, move |result| {
+                            let _ = proxy.send_event(UserEvent::Extensions {
+                                window,
+                                event: ExtensionEvent::Installed {
+                                    folder: event_folder,
+                                    backup,
+                                    manifest,
+                                    previous_id,
+                                    retry_add: false,
+                                    result,
+                                },
+                            });
+                        });
+                        return;
+                    }
+                    if let Some(backup) = &backup {
+                        let _ = std::fs::remove_dir_all(&folder);
+                        if let Err(error) = std::fs::rename(backup, &folder) {
+                            tracing::warn!("could not restore the old extension folder: {error}");
+                        }
+                    } else {
+                        let _ = std::fs::remove_dir_all(&folder);
+                    }
+                    let message = self.ext_failure(&error);
+                    self.extension_install_failed(&message);
+                    self.refresh_all_extension_views();
                 }
             },
         }

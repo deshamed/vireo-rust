@@ -81,3 +81,48 @@ fn every_tile_shows_the_vireo_logo() {
     }
     assert_eq!(count, 45, "all Store pictures were checked");
 }
+
+#[test]
+fn app_icons_keep_the_rounded_plate_and_the_private_inverse() {
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+    for (name, size) in [
+        ("vireo-48.png", 48u32),
+        ("vireo-128.png", 128),
+        ("vireo-256.png", 256),
+        ("vireo-logo.png", 150),
+        ("vireo-logo-small.png", 70),
+    ] {
+        let picture = image::open(icons.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")).to_rgba8();
+        assert_eq!(picture.dimensions(), (size, size), "{name}");
+        for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
+            assert_eq!(picture.get_pixel(x, y).0[3], 0, "{name}: transparent rounded corner at {x},{y}");
+        }
+        let plate = picture.get_pixel(size * 3 / 4, size * 3 / 4).0;
+        assert!(plate[0] < 20 && plate[1] < 20 && plate[2] < 20 && plate[3] == 255, "{name}: dark plate");
+        let has_white = picture.pixels().any(|p| p.0[0] > 230 && p.0[1] > 230 && p.0[2] > 230 && p.0[3] > 200);
+        assert!(has_white, "{name}: white bird");
+    }
+    for name in ["vireo-private-48.png", "vireo-private-128.png", "vireo-private-256.png"] {
+        let picture = image::open(icons.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")).to_rgba8();
+        let (width, height) = picture.dimensions();
+        assert_eq!(picture.get_pixel(0, 0).0[3], 0, "{name}: transparent rounded corner");
+        let plate = picture.get_pixel(width * 3 / 4, height * 3 / 4).0;
+        assert!(plate[0] > 230 && plate[1] > 230 && plate[2] > 230 && plate[3] == 255, "{name}: light plate");
+        let has_black = picture.pixels().any(|p| p.0[0] < 20 && p.0[1] < 20 && p.0[2] < 20 && p.0[3] > 200);
+        assert!(has_black, "{name}: black bird");
+    }
+    for name in ["vireo.ico", "vireo-private.ico"] {
+        let bytes = std::fs::read(icons.join(name)).unwrap();
+        assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]), 1, "{name}: icon type");
+        let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+        let mut sizes = Vec::new();
+        for index in 0..count {
+            let at = 6 + index * 16;
+            let width = if bytes[at] == 0 { 256 } else { bytes[at] as u32 };
+            let height = if bytes[at + 1] == 0 { 256 } else { bytes[at + 1] as u32 };
+            sizes.push((width, height));
+        }
+        sizes.sort();
+        assert_eq!(sizes, [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)], "{name}");
+    }
+}

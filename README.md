@@ -36,9 +36,9 @@ The Extensions preview shows a sample unpacked extension named Reading Mode.
 
 ## Extensions on Windows
 
-Settings has an Extensions section. Add unpacked Manifest V2 and V3 extensions from a folder, turn them on or off, reload them after editing their files, and open their popup and options pages in Vireo tabs. Private windows do not load extensions.
+Settings has an Extensions section. Add unpacked Manifest V2 and V3 extensions from a folder, turn them on or off, reload them after editing their files, and open their popup and options pages in Vireo tabs. Private windows do not load extensions. The Extensions toolbar button opens this section.
 
-Vireo loads unpacked extensions only. It does not install extensions from the Chrome Web Store and does not copy extension files. The built-in update checker is disabled, so Vireo never downloads an upstream Gunwale release over itself.
+Vireo also installs extensions downloaded from the Chrome Web Store with Add to Chrome. The `.crx` file is unpacked into the Vireo profile and loaded in normal windows. Some extensions need browser APIs that WebView2 does not provide, so they may not work. The built-in update checker is disabled, so Vireo never downloads an upstream Gunwale release over itself.
 
 ## What else is inside
 
@@ -61,7 +61,7 @@ All 52 issues in the [Gunwale issue tracker](https://github.com/Hansolox80/gunwa
 - **Multiple desktops on Windows (#20):** Launching Vireo on another virtual desktop opens a new window there instead of switching back. Based on PR #21 by Abhiruk.
 - **Local network HTTP on macOS (#45):** The macOS app packaging now allows plain HTTP on the local network. This change has not been tested on macOS.
 
-Large features such as multiple profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not included. Smaller open reports are also not included, such as remembering window size and maximized state (#85), Ctrl+Tab through recent tabs (#86), and sidebar label clipping while expanding (#78).
+Large features such as multiple profiles, bookmark folders, and proxy settings are not included. Smaller open reports are also not included, such as remembering window size and maximized state (#85), Ctrl+Tab through recent tabs (#86), and sidebar label clipping while expanding (#78).
 
 ## Build on Windows
 

@@ -512,6 +512,7 @@ pub struct ToolbarButtons {
     /// The zoom level in the address bar, while it isn't the usual one.
     pub zoom: bool,
     pub time_machine: bool,
+    pub extensions: bool,
     pub order: Vec<String>,
 }
 
@@ -536,6 +537,7 @@ impl Default for ToolbarButtons {
             tab_count: false,
             zoom: true,
             time_machine: true,
+            extensions: true,
             order: default_toolbar_order(),
         }
     }
@@ -553,6 +555,7 @@ pub fn default_toolbar_order() -> Vec<String> {
         "splitView",
         "capture",
         "timeMachine",
+        "extensions",
         "downloads",
         "privateWindow",
         "stats",
@@ -1623,6 +1626,11 @@ impl Paths {
         self.data_dir.join("content-filters")
     }
 
+    /// Unpacked extensions installed from downloaded CRX files.
+    pub fn extensions_dir(&self) -> PathBuf {
+        self.data_dir.join("extensions")
+    }
+
     pub fn config_file(&self) -> PathBuf {
         self.config_dir.join(CONFIG_FILE)
     }
@@ -2560,7 +2568,9 @@ mod tests {
     fn toolbar_buttons_serde_and_legacy_stats_default() {
         let defaults = ToolbarButtons::default();
         assert!(!defaults.stats, "a new profile starts with fewer buttons");
+        assert!(defaults.extensions);
         assert!(defaults.order.iter().any(|k| k == "stats"));
+        assert!(defaults.order.iter().any(|k| k == "extensions"));
 
         let custom = ToolbarButtons {
             stats: true,

@@ -5433,6 +5433,7 @@ impl Browser {
             }
             "openStats" => self.open_internal(InternalPage::Stats),
             "openSettings" => self.open_internal(InternalPage::Settings),
+            "openExtensions" => self.open_internal_with_hash(InternalPage::Settings, "extensions"),
             "hideToolbarButton" => {
                 if let Some(key) = value.as_deref() {
                     let mut next = self.config.clone();
@@ -6192,7 +6193,7 @@ fn group_color_hex(color: TabGroupColor) -> &'static str {
     }
 }
 
-const TOOLBAR_MENU_BUTTONS: [(&str, &str); 16] = [
+const TOOLBAR_MENU_BUTTONS: [(&str, &str); 17] = [
     ("downloads", "settings.appearance.btnDownloads"),
     ("privateWindow", "settings.appearance.btnPrivate"),
     ("stats", "settings.appearance.btnStats"),
@@ -6208,6 +6209,7 @@ const TOOLBAR_MENU_BUTTONS: [(&str, &str); 16] = [
     ("tabCount", "settings.appearance.btnTabCount"),
     ("capture", "settings.appearance.btnCapture"),
     ("timeMachine", "settings.appearance.btnTimeMachine"),
+    ("extensions", "settings.appearance.btnExtensions"),
     ("zoom", "settings.appearance.btnZoom"),
 ];
 
@@ -6232,6 +6234,7 @@ fn toolbar_button_mut<'a>(tb: &'a mut ToolbarButtons, key: &str) -> Option<&'a m
         "tabCount" => Some(&mut tb.tab_count),
         "capture" => Some(&mut tb.capture),
         "timeMachine" => Some(&mut tb.time_machine),
+        "extensions" => Some(&mut tb.extensions),
         "zoom" => Some(&mut tb.zoom),
         _ => None,
     }

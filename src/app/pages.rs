@@ -17,6 +17,7 @@ use crate::customization;
 use crate::downloader::{self, DownloadRequest, DownloaderEvent};
 use crate::downloads::{self, DownloadItem};
 use crate::energy;
+use crate::extensions;
 use crate::i18n;
 use crate::import_preview;
 use crate::ipc::{self, Capability, ClearRange, IpcMessage, Source};
@@ -626,7 +627,12 @@ impl Browser {
         }
     }
 
-    pub(super) fn on_download_requested(&mut self, req: PendingDownload) {
+    pub(super) fn on_download_requested(&mut self, mut req: PendingDownload) {
+        if extensions::cws_referer_allowed(req.referer.as_deref())
+            && let Some(url) = extensions::cws_crx_url(&req.url)
+        {
+            req.url = url;
+        }
         if self.config.downloads.ask_before_download {
             return self.start_save_as_download(req);
         }
@@ -663,13 +669,22 @@ impl Browser {
     }
 
     /// Save a file, by the web engine or by our own downloader ([`downloads::engine_writes`]).
-    fn start_download(&mut self, req: PendingDownload, dest: PathBuf) {
+    fn start_download(&mut self, mut req: PendingDownload, dest: PathBuf) {
+        if extensions::cws_referer_allowed(req.referer.as_deref())
+            && let Some(url) = extensions::cws_crx_url(&req.url)
+        {
+            req.url = url;
+        }
         let prefs = &self.config.downloads;
+        // CRX files from the Chrome Web Store always come through our downloader: the
+        // engine only offered the placeholder address for them.
+        let crx = extensions::cws_id_from_crx_url(&req.url).is_some();
         // The engine reads on while the person looks for a folder.
-        let engine = req.offer.is_some_and(|offer| {
-            downloads::engine_writes(&req.url, &req.suggested_name, req.total_bytes, prefs.accelerated, req.checked)
-                || downloads::is_ahead(platform::offered_bytes(offer), req.total_bytes)
-        });
+        let engine = !crx
+            && req.offer.is_some_and(|offer| {
+                downloads::engine_writes(&req.url, &req.suggested_name, req.total_bytes, prefs.accelerated, req.checked)
+                    || downloads::is_ahead(platform::offered_bytes(offer), req.total_bytes)
+            });
         let (id, dest) = {
             let mut model = self.downloads.borrow_mut();
             let started = model.start_at(&req.url, dest, req.total_bytes, prefs.accelerated && !engine);
@@ -916,6 +931,13 @@ impl Browser {
                 peak,
                 item.accelerated,
             );
+            let install_crx = self
+                .download_requests
+                .get(&id)
+                .is_some_and(|req| extensions::cws_install_source(&item.url, req.referer.as_deref()));
+            if item.path.is_file() && install_crx {
+                self.install_downloaded_crx(&item.path, &item.url);
+            }
             if open && item.path.is_file() {
                 // Nobody looks when a program would start by itself.
                 if downloads::runs(&item.file_name) {

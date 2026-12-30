@@ -261,6 +261,280 @@ pub fn page_url(id: &str, page: &str) -> Option<String> {
     Some(format!("chrome-extension://{id}/{page}"))
 }
 
+/// Chrome Web Store download links that the page offers through the engine.
+const CWS_PLACEHOLDER_HOST: &str = "permanently-removed.invalid";
+const CWS_UPDATE_HOST: &str = "clients2.google.com";
+const CWS_UPDATE_PATH: &str = "/service/update2/crx";
+pub const MAX_CRX_BYTES: usize = 160 * 1024 * 1024;
+const MAX_UNPACKED_BYTES: usize = 256 * 1024 * 1024;
+const MAX_UNPACKED_FILES: usize = 20_000;
+
+/// The extension id in a Chrome Web Store CRX address (`x=id%3D<id>...`).
+pub fn cws_id_from_crx_url(raw: &str) -> Option<String> {
+    let parsed = url::Url::parse(raw).ok()?;
+    if parsed.scheme() != "https" {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let known = host == CWS_PLACEHOLDER_HOST || (host == CWS_UPDATE_HOST && parsed.path() == CWS_UPDATE_PATH);
+    if !known {
+        return None;
+    }
+    let x = parsed.query_pairs().find(|(key, _)| key == "x")?.1.into_owned();
+    let id = x.split('&').find_map(|part| part.strip_prefix("id="))?.to_ascii_lowercase();
+    id_valid(&id).then_some(id)
+}
+
+/// Rewrite the placeholder CRX address that a Chrome Web Store page gives to
+/// the engine into the update service address that serves the same file.
+pub fn cws_crx_url(raw: &str) -> Option<String> {
+    let parsed = url::Url::parse(raw).ok()?;
+    if parsed.scheme() != "https" || parsed.host_str()?.to_ascii_lowercase() != CWS_PLACEHOLDER_HOST {
+        return None;
+    }
+    if !matches!(parsed.path(), "" | "/") {
+        return None;
+    }
+    cws_id_from_crx_url(raw)?;
+    let query = parsed.query()?;
+    Some(format!("https://{CWS_UPDATE_HOST}{CWS_UPDATE_PATH}?{query}"))
+}
+
+/// Only a Chrome Web Store page (or a download retried with no page of origin)
+/// may hand Vireo a CRX file that it installs without asking.
+pub fn cws_referer_allowed(referer: Option<&str>) -> bool {
+    let Some(raw) = referer.map(str::trim).filter(|r| !r.is_empty()) else {
+        return true;
+    };
+    let Ok(parsed) = url::Url::parse(raw) else { return false };
+    if parsed.scheme() != "https" {
+        return false;
+    }
+    matches!(
+        parsed.host_str().map(str::to_ascii_lowercase).as_deref(),
+        Some("chromewebstore.google.com" | "chrome.google.com" | "clients2.google.com")
+    )
+}
+
+/// Whether a finished download is a Chrome Web Store extension that may be installed.
+pub fn cws_install_source(url: &str, referer: Option<&str>) -> bool {
+    cws_id_from_crx_url(url).is_some() && cws_referer_allowed(referer)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrxError {
+    NotCrx,
+    BadArchive,
+    UnsafeEntry,
+    TooLarge,
+}
+
+impl CrxError {
+    pub fn key(self) -> &'static str {
+        "settings.extensions.errBadCrx"
+    }
+}
+
+/// Unpack a CRX2/CRX3 file into `dest` (which should be a new, empty folder).
+/// Only normal files and folders with safe relative names are accepted. Callers
+/// must fetch the file over HTTPS from the Chrome Web Store update service.
+pub fn unpack_crx(crx: &[u8], dest: &Path) -> Result<(), CrxError> {
+    let zip = crx_zip(crx)?;
+    extract_zip(zip, dest)
+}
+
+fn crx_zip(crx: &[u8]) -> Result<&[u8], CrxError> {
+    if crx.len() < 12 || &crx[..4] != b"Cr24" {
+        return Err(CrxError::NotCrx);
+    }
+    let version = u32::from_le_bytes([crx[4], crx[5], crx[6], crx[7]]);
+    let start = match version {
+        3 => 12usize.checked_add(u32::from_le_bytes([crx[8], crx[9], crx[10], crx[11]]) as usize),
+        2 => {
+            if crx.len() < 16 {
+                return Err(CrxError::NotCrx);
+            }
+            let key = u32::from_le_bytes([crx[8], crx[9], crx[10], crx[11]]) as usize;
+            let sig = u32::from_le_bytes([crx[12], crx[13], crx[14], crx[15]]) as usize;
+            16usize.checked_add(key).and_then(|n| n.checked_add(sig))
+        }
+        _ => None,
+    }
+    .ok_or(CrxError::NotCrx)?;
+    if start < 12 || start >= crx.len() {
+        return Err(CrxError::NotCrx);
+    }
+    Ok(&crx[start..])
+}
+
+fn le16(bytes: &[u8], at: usize) -> Option<u16> {
+    let slice = bytes.get(at..at + 2)?;
+    Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn le32(bytes: &[u8], at: usize) -> Option<u32> {
+    let slice = bytes.get(at..at + 4)?;
+    Some(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+fn windows_reserved(segment: &str) -> bool {
+    let stem = segment.split('.').next().unwrap_or(segment).trim_end_matches(|c| c == ' ' || c == '.').to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")), Some(n) if n.len() == 1 && (b'1'..=b'9').contains(&n.as_bytes()[0]))
+}
+
+fn safe_zip_name(raw: &[u8]) -> Result<(String, bool), CrxError> {
+    let name = std::str::from_utf8(raw).map_err(|_| CrxError::UnsafeEntry)?;
+    if name.is_empty() || name.len() > 1024 || name.starts_with('/') || name.contains('\\') {
+        return Err(CrxError::UnsafeEntry);
+    }
+    let is_dir = name.ends_with('/');
+    let body = name.trim_end_matches('/');
+    if body.is_empty() {
+        return Err(CrxError::UnsafeEntry);
+    }
+    let mut parts = Vec::new();
+    for segment in body.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(CrxError::UnsafeEntry);
+        }
+        if segment.contains(':') || segment.ends_with('.') || segment.ends_with(' ') || segment.chars().any(|c| c.is_control()) {
+            return Err(CrxError::UnsafeEntry);
+        }
+        if windows_reserved(segment) {
+            return Err(CrxError::UnsafeEntry);
+        }
+        parts.push(segment);
+    }
+    Ok((parts.join("/"), is_dir))
+}
+
+fn extract_zip(zip: &[u8], dest: &Path) -> Result<(), CrxError> {
+    if zip.len() < 22 {
+        return Err(CrxError::BadArchive);
+    }
+    // The end-of-central-directory record sits in the last 65,557 bytes.
+    let mut eocd = None;
+    let first = zip.len().saturating_sub(22 + 65_535);
+    for at in (first..=zip.len() - 22).rev() {
+        if zip.get(at..at + 4) == Some(b"PK\x05\x06") {
+            let comment = le16(zip, at + 20).unwrap_or(u16::MAX) as usize;
+            if at + 22 + comment == zip.len() {
+                eocd = Some(at);
+                break;
+            }
+        }
+    }
+    let eocd = eocd.ok_or(CrxError::BadArchive)?;
+    let disk = le16(zip, eocd + 4).ok_or(CrxError::BadArchive)?;
+    let cd_disk = le16(zip, eocd + 6).ok_or(CrxError::BadArchive)?;
+    let entries_disk = le16(zip, eocd + 8).ok_or(CrxError::BadArchive)?;
+    let entries = le16(zip, eocd + 10).ok_or(CrxError::BadArchive)?;
+    let cd_size = le32(zip, eocd + 12).ok_or(CrxError::BadArchive)?;
+    let cd_offset = le32(zip, eocd + 16).ok_or(CrxError::BadArchive)?;
+    if disk != 0 || cd_disk != 0 || entries_disk != entries {
+        return Err(CrxError::BadArchive);
+    }
+    if entries == u16::MAX || cd_size == u32::MAX || cd_offset == u32::MAX {
+        return Err(CrxError::BadArchive);
+    }
+    if entries as usize > MAX_UNPACKED_FILES {
+        return Err(CrxError::TooLarge);
+    }
+    let cd_start = cd_offset as usize;
+    let cd_end = cd_start.checked_add(cd_size as usize).ok_or(CrxError::BadArchive)?;
+    if cd_end > eocd {
+        return Err(CrxError::BadArchive);
+    }
+
+    std::fs::create_dir_all(dest).map_err(|_| CrxError::BadArchive)?;
+    let mut pos = cd_start;
+    let mut unpacked_total = 0usize;
+    for _ in 0..entries {
+        if pos.checked_add(46).is_none_or(|end| end > cd_end) || zip.get(pos..pos + 4) != Some(b"PK\x01\x02") {
+            return Err(CrxError::BadArchive);
+        }
+        let flags = le16(zip, pos + 8).ok_or(CrxError::BadArchive)?;
+        let method = le16(zip, pos + 10).ok_or(CrxError::BadArchive)?;
+        let compressed = le32(zip, pos + 20).ok_or(CrxError::BadArchive)? as usize;
+        let unpacked = le32(zip, pos + 24).ok_or(CrxError::BadArchive)? as usize;
+        let name_len = le16(zip, pos + 28).ok_or(CrxError::BadArchive)? as usize;
+        let extra_len = le16(zip, pos + 30).ok_or(CrxError::BadArchive)? as usize;
+        let comment_len = le16(zip, pos + 32).ok_or(CrxError::BadArchive)? as usize;
+        let attrs = le32(zip, pos + 38).ok_or(CrxError::BadArchive)?;
+        let local_offset = le32(zip, pos + 42).ok_or(CrxError::BadArchive)? as usize;
+        let next = pos.checked_add(46 + name_len + extra_len + comment_len).ok_or(CrxError::BadArchive)?;
+        if next > cd_end {
+            return Err(CrxError::BadArchive);
+        }
+        let name_raw = &zip[pos + 46..pos + 46 + name_len];
+        pos = next;
+
+        if flags & 0x0041 != 0 {
+            return Err(CrxError::BadArchive);
+        }
+        if compressed == u32::MAX as usize || unpacked == u32::MAX as usize || local_offset == u32::MAX as usize {
+            return Err(CrxError::BadArchive);
+        }
+        if method != 0 && method != 8 {
+            return Err(CrxError::BadArchive);
+        }
+        let kind = ((attrs >> 16) & 0o170000) as u32;
+        if !matches!(kind, 0 | 0o100000 | 0o040000) {
+            return Err(CrxError::UnsafeEntry);
+        }
+        let (name, mut is_dir) = safe_zip_name(name_raw)?;
+        if kind == 0o040000 {
+            is_dir = true;
+        }
+        let local = local_offset;
+        if local.checked_add(30).is_none_or(|end| end > zip.len()) || zip.get(local..local + 4) != Some(b"PK\x03\x04") {
+            return Err(CrxError::BadArchive);
+        }
+        let local_name = le16(zip, local + 26).ok_or(CrxError::BadArchive)? as usize;
+        let local_extra = le16(zip, local + 28).ok_or(CrxError::BadArchive)? as usize;
+        let data_start = local.checked_add(30 + local_name + local_extra).ok_or(CrxError::BadArchive)?;
+        let data_end = data_start.checked_add(compressed).ok_or(CrxError::BadArchive)?;
+        if data_end > zip.len() {
+            return Err(CrxError::BadArchive);
+        }
+        let raw = &zip[data_start..data_end];
+        let out = dest.join(&name);
+        if is_dir {
+            std::fs::create_dir_all(&out).map_err(|_| CrxError::BadArchive)?;
+            continue;
+        }
+        unpacked_total = unpacked_total.checked_add(unpacked).ok_or(CrxError::TooLarge)?;
+        if unpacked_total > MAX_UNPACKED_BYTES {
+            return Err(CrxError::TooLarge);
+        }
+        let data = match method {
+            0 => {
+                if compressed != unpacked {
+                    return Err(CrxError::BadArchive);
+                }
+                raw.to_vec()
+            }
+            _ => {
+                let limit = unpacked.checked_add(1).ok_or(CrxError::TooLarge)?;
+                let decoded = miniz_oxide::inflate::decompress_to_vec_with_limit(raw, limit).map_err(|_| CrxError::BadArchive)?;
+                if decoded.len() != unpacked {
+                    return Err(CrxError::BadArchive);
+                }
+                decoded
+            }
+        };
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|_| CrxError::BadArchive)?;
+        }
+        std::fs::write(&out, &data).map_err(|_| CrxError::BadArchive)?;
+    }
+    if pos != cd_end {
+        return Err(CrxError::BadArchive);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,5 +716,150 @@ mod tests {
         }
         let store = ExtensionStore { extensions }.sanitized();
         assert_eq!(store.extensions.len(), MAX_EXTENSIONS);
+    }
+
+    fn test_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
+        let mut zip = Vec::new();
+        let mut central = Vec::new();
+        for (name, data, deflate) in entries {
+            let (method, body): (u16, Vec<u8>) = if *deflate {
+                (8, miniz_oxide::deflate::compress_to_vec(data, 6))
+            } else {
+                (0, data.to_vec())
+            };
+            let offset = zip.len() as u32;
+            let name = name.as_bytes();
+            zip.extend_from_slice(b"PK\x03\x04");
+            zip.extend_from_slice(&20u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&method.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(name);
+            zip.extend_from_slice(&body);
+
+            central.extend_from_slice(b"PK\x01\x02");
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&method.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name);
+        }
+        let cd_offset = zip.len() as u32;
+        let count = entries.len() as u16;
+        zip.extend_from_slice(&central);
+        zip.extend_from_slice(b"PK\x05\x06");
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&count.to_le_bytes());
+        zip.extend_from_slice(&count.to_le_bytes());
+        zip.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        zip.extend_from_slice(&cd_offset.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip
+    }
+
+    fn test_crx(zip: &[u8]) -> Vec<u8> {
+        let mut crx = b"Cr24".to_vec();
+        crx.extend_from_slice(&3u32.to_le_bytes());
+        crx.extend_from_slice(&4u32.to_le_bytes());
+        crx.extend_from_slice(&[0, 0, 0, 0]);
+        crx.extend_from_slice(zip);
+        crx
+    }
+
+    #[test]
+    fn chrome_web_store_crx_addresses_are_rewritten_and_checked() {
+        let placeholder = "https://permanently-removed.invalid/?response=redirect&os=win&arch=x64&prod=chromiumcrx&prodchannel=&prodversion=159.0.4402.78&lang=en-US&acceptformat=crx3,puff&x=id%3Dlmjnegcaeklhafolokijcfjliaokphfk%26installsource%3Dondemand%26uc";
+        let fixed = cws_crx_url(placeholder).expect("the placeholder is rewritten");
+        assert!(fixed.starts_with("https://clients2.google.com/service/update2/crx?response=redirect&"));
+        assert_eq!(cws_id_from_crx_url(placeholder).as_deref(), Some("lmjnegcaeklhafolokijcfjliaokphfk"));
+        assert_eq!(cws_id_from_crx_url(&fixed).as_deref(), Some("lmjnegcaeklhafolokijcfjliaokphfk"));
+        assert_eq!(cws_crx_url(&fixed), None, "the real address is already used as it is");
+        assert!(cws_install_source(&fixed, None), "a retried download has no page of origin");
+        assert!(cws_install_source(&fixed, Some("https://chromewebstore.google.com/detail/x/lmjnegcaeklhafolokijcfjliaokphfk")));
+        assert!(cws_install_source(&fixed, Some("https://chrome.google.com/webstore/detail/x")));
+        assert!(!cws_install_source(&fixed, Some("https://evil.example/")));
+        assert!(!cws_install_source(&fixed, Some("http://chromewebstore.google.com/detail/x")));
+        assert!(!cws_install_source("https://evil.example/file.crx", None));
+        for bad in [
+            "http://permanently-removed.invalid/?x=id%3Dlmjnegcaeklhafolokijcfjliaokphfk",
+            "https://evil.example/?x=id%3Dlmjnegcaeklhafolokijcfjliaokphfk",
+            "https://permanently-removed.invalid/?x=id%3Dnot%2Dan%2Did",
+            "https://clients2.google.com/other?x=id%3Dlmjnegcaeklhafolokijcfjliaokphfk",
+            "https://permanently-removed.invalid/",
+        ] {
+            assert_eq!(cws_crx_url(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn crx_archives_unpack_into_the_extension_folder() {
+        let dir = temp_dir("crx");
+        let zip = test_zip(&[
+            ("manifest.json", br#"{"manifest_version":3,"name":"Packed","version":"1","action":{"default_popup":"popup.html"}}"#, true),
+            ("popup.html", b"<h1>ok</h1>", false),
+            ("icons/", b"", false),
+        ]);
+        let out = dir.join("packed");
+        unpack_crx(&test_crx(&zip), &out).unwrap();
+        assert_eq!(read_manifest(&out).unwrap().name, "Packed");
+        assert_eq!(fs::read(out.join("popup.html")).unwrap(), b"<h1>ok</h1>");
+        assert!(out.join("icons").is_dir());
+
+        let bad = dir.join("bad");
+        let travel = test_zip(&[("../escape.txt", b"x", false)]);
+        assert_eq!(unpack_crx(&test_crx(&travel), &bad), Err(CrxError::UnsafeEntry));
+        assert!(!dir.join("escape.txt").exists());
+        for name in ["/abs.txt", "a\\b.txt", "C:/x.txt", "CON", "dir/..", "trail."] {
+            let zip = test_zip(&[(name, b"x", false)]);
+            assert_eq!(unpack_crx(&test_crx(&zip), &bad.join("each")), Err(CrxError::UnsafeEntry), "{name}");
+        }
+        assert_eq!(unpack_crx(b"not a crx", &bad), Err(CrxError::NotCrx));
+        assert_eq!(unpack_crx(&test_crx(b"not a zip"), &bad), Err(CrxError::BadArchive));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crx_archives_refuse_encrypted_symlink_and_oversized_entries() {
+        let dir = temp_dir("crx-bad-meta");
+        let base = test_zip(&[("file.txt", b"x", false)]);
+        let eocd = base.len() - 22;
+        let central = u32::from_le_bytes([base[eocd + 16], base[eocd + 17], base[eocd + 18], base[eocd + 19]]) as usize;
+
+        let mut encrypted = base.clone();
+        encrypted[central + 8] = 1;
+        assert_eq!(unpack_crx(&test_crx(&encrypted), &dir.join("one")), Err(CrxError::BadArchive));
+
+        let mut symlink = base.clone();
+        symlink[central + 38..central + 42].copy_from_slice(&(0o120777u32 << 16).to_le_bytes());
+        assert_eq!(unpack_crx(&test_crx(&symlink), &dir.join("two")), Err(CrxError::UnsafeEntry));
+
+        let mut zip64 = base.clone();
+        zip64[central + 24..central + 28].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(unpack_crx(&test_crx(&zip64), &dir.join("three")), Err(CrxError::BadArchive));
+
+        let mut huge = base.clone();
+        huge[central + 10..central + 12].copy_from_slice(&8u16.to_le_bytes());
+        huge[central + 24..central + 28].copy_from_slice(&((MAX_UNPACKED_BYTES + 1) as u32).to_le_bytes());
+        assert_eq!(unpack_crx(&test_crx(&huge), &dir.join("four")), Err(CrxError::TooLarge));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

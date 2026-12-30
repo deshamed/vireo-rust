@@ -59,7 +59,8 @@
     "capture": "Salvar uma imagem desta página",
     "tabCountOne": "{count} aba aberta. Clique para pesquisar abas.",
     "tabCountOther": "{count} abas abertas. Clique para pesquisar abas.",
-    "timeMachine": "Máquina do Tempo"
+    "timeMachine": "Máquina do Tempo",
+    "extensions": "Extensões"
   },
   "tabs": {
     "groupDefaultName": "Grupo",
@@ -405,7 +406,8 @@
       "showEngineIconHint": "No início da barra, em uma nova aba e enquanto você digita.",
       "inlineCompletion": "Completar endereços enquanto você digita",
       "inlineCompletionHint": "Com páginas do seu histórico e dos seus favoritos.",
-      "btnTimeMachine": "Máquina do Tempo"
+      "btnTimeMachine": "Máquina do Tempo",
+      "btnExtensions": "Extensões"
     },
     "performance": {
       "memorySaver": "Economia de Memória",
@@ -675,7 +677,7 @@
     },
     "extensions": {
       "privateNotice": "Extensões não são carregadas em janelas privadas. Abra uma janela normal para adicionar ou alterar extensões.",
-      "description": "Adicione extensões descompactadas (Manifest V2 ou V3) e controle o que está ativo no perfil normal.",
+      "description": "Adicione extensões descompactadas ou baixe extensões da Chrome Web Store. Manifest V2 e V3 são compatíveis.",
       "addButton": "Adicionar extensão",
       "empty": "Nenhuma extensão adicionada.",
       "unsupported": "Extensões não estão disponíveis neste computador.",
@@ -700,6 +702,7 @@
       "errNoManifest": "Essa pasta não tem o arquivo manifest.json. Escolha uma pasta de extensão descompactada.",
       "errUnreadable": "O {app} não conseguiu ler manifest.json nessa pasta.",
       "errBadManifest": "manifest.json não é um JSON válido.",
+      "errBadCrx": "O arquivo baixado não é uma extensão válida do Chrome.",
       "errUnsupportedVersion": "Somente extensões Manifest V2 e V3 são compatíveis.",
       "errMissingName": "manifest.json não tem um nome válido.",
       "errUnsafePath": "A página pop-up ou de opções da extensão aponta para fora da pasta.",

@@ -59,7 +59,8 @@
     "capture": "Enregistrer une image de cette page",
     "tabCountOne": "{count} onglet ouvert. Cliquez pour rechercher un onglet.",
     "tabCountOther": "{count} onglets ouverts. Cliquez pour rechercher un onglet.",
-    "timeMachine": "Machine à remonter le temps"
+    "timeMachine": "Machine à remonter le temps",
+    "extensions": "Extensions"
   },
   "tabs": {
     "groupDefaultName": "Groupe",
@@ -405,7 +406,8 @@
       "showEngineIconHint": "Au début de la barre, dans un nouvel onglet et pendant la saisie.",
       "inlineCompletion": "Compléter les adresses pendant la saisie",
       "inlineCompletionHint": "Avec les pages de votre historique et de vos favoris.",
-      "btnTimeMachine": "Machine à remonter le temps"
+      "btnTimeMachine": "Machine à remonter le temps",
+      "btnExtensions": "Extensions"
     },
     "performance": {
       "memorySaver": "Économie de mémoire",
@@ -675,7 +677,7 @@
     },
     "extensions": {
       "privateNotice": "Les extensions ne sont pas chargées dans les fenêtres privées. Ouvrez une fenêtre normale pour ajouter ou modifier des extensions.",
-      "description": "Ajoutez des extensions non empaquetées (Manifest V2 ou V3) et contrôlez celles qui sont actives dans le profil normal.",
+      "description": "Ajoutez des extensions non empaquetées ou téléchargez-les depuis le Chrome Web Store. Manifest V2 et V3 sont pris en charge.",
       "addButton": "Ajouter une extension",
       "empty": "Aucune extension ajoutée.",
       "unsupported": "Les extensions ne sont pas disponibles sur cet ordinateur.",
@@ -700,6 +702,7 @@
       "errNoManifest": "Ce dossier ne contient pas de fichier manifest.json. Choisissez un dossier d’extension non empaquetée.",
       "errUnreadable": "{app} n’a pas pu lire manifest.json dans ce dossier.",
       "errBadManifest": "manifest.json n’est pas un JSON valide.",
+      "errBadCrx": "Le fichier téléchargé n’est pas une extension Chrome valide.",
       "errUnsupportedVersion": "Seules les extensions Manifest V2 et V3 sont prises en charge.",
       "errMissingName": "manifest.json n’a pas de nom valide.",
       "errUnsafePath": "La page contextuelle ou d’options de l’extension pointe en dehors de son dossier.",

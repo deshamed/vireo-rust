@@ -18,6 +18,7 @@
     splitBtn: $("split-btn"),
     capture: $("capture"),
     timeMachine: $("time-machine"),
+    extensionsBtn: $("extensions-btn"),
     sidebarToggle: $("sidebar-toggle"),
     sidebar: $("sidebar"),
     sidebarScroll: $("sidebar-scroll"),
@@ -774,6 +775,7 @@
     els.capture.disabled = !!state.newTab;
     els.timeMachine.hidden = !tb.timeMachine || !!state.isPrivate;
     els.timeMachine.classList.toggle("has-snapshots", !!state.hasSnapshots);
+    els.extensionsBtn.hidden = tb.extensions === false || !!state.isPrivate;
     els.splitBtn.hidden = !tb.splitView;
     els.splitBtn.classList.toggle("on", !!state.split);
     els.splitBtn.disabled = tabs < 2 && !state.split;
@@ -1807,6 +1809,7 @@
   els.capture.addEventListener("click", function () { MB.send({ cmd: "capturePage" }); });
   els.tabCount.addEventListener("click", function () { openPanel("tabSearch", els.tabCount); });
   els.statsBtn.addEventListener("click", function () { MB.send({ cmd: "openPage", page: "stats" }); });
+  els.extensionsBtn.addEventListener("click", function () { MB.send({ cmd: "openExtensions" }); });
   els.settings.addEventListener("click", function () { MB.send({ cmd: "openSettings" }); });
   els.sleep.addEventListener("click", function () { MB.send({ cmd: "sleepInactiveTabs" }); });
   els.zoom.addEventListener("click", function () { MB.send({ cmd: "zoomReset" }); });
@@ -2093,6 +2096,7 @@
     "tab-count": "tabCount",
     "capture": "capture",
     "time-machine": "timeMachine",
+    "extensions-btn": "extensions",
     "zoom": "zoom",
     "tab-search": "tabSearch",
     "home": "home",
@@ -2157,8 +2161,19 @@
     if (!lastActivePanel && !suggestions.length) openPanel("downloads", els.downloads);
   }
 
+  var chromeToastTimer = null;
+  function showToast(text) {
+    var node = $("chrome-toast");
+    if (!node || !text) return;
+    node.textContent = text;
+    node.classList.add("show");
+    clearTimeout(chromeToastTimer);
+    chromeToastTimer = setTimeout(function () { node.classList.remove("show"); }, 3400);
+  }
+
   window.mb = {
     update: update,
+    showToast: showToast,
     openNtpCustomize: function () { window.mbNtp.openCustomize(); },
     renameGroup: startGroupRename,
     setLocale: function (strings, meta) {

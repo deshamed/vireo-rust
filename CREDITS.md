@@ -38,11 +38,11 @@ These fixes come from reports in the [Gunwale issue tracker](https://github.com/
 | [#65](https://github.com/Hansolox80/gunwale/issues/65) Background playlist stops | ItzKubass |
 | [#75](https://github.com/Hansolox80/gunwale/issues/75) No animations in Smooth mode | shahverdov |
 
-All 52 issues in the tracker were reviewed. Large features such as profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not part of this fork. Smaller open reports such as window size restore (#85), recent-tab switching (#86), and sidebar label clipping (#78) are also not included. The macOS local HTTP change (#45) is not tested on macOS.
+All 52 issues in the tracker were reviewed. Large features such as profiles, bookmark folders, and proxy settings are not part of this fork. Smaller open reports such as window size restore (#85), recent-tab switching (#86), and sidebar label clipping (#78) are also not included. The macOS local HTTP change (#45) is not tested on macOS.
 
 ## Vireo fork work
 
-The Vireo name and logo, the interface rebrand, unpacked extension support on Windows, layout and motion polish, documentation, preview images, product film, and film sound were made for this fork.
+The Vireo name and logo, the interface rebrand, unpacked extension support and Chrome Web Store extension installs on Windows, layout and motion polish, documentation, preview images, product film, and film sound were made for this fork.
 
 ## Product film and sound
 
