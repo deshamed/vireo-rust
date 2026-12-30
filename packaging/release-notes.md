@@ -39,7 +39,7 @@
 - **More ways to keep fewer tabs awake** in `Settings → Performance & memory`.
 
 ### Linux
-- **Files for ARM64 computers:** a `.deb`, an AppImage and a tarball. New versions are installed by hand there for now.
+- **Files for ARM64 computers:** a `.deb`, an AppImage, a tarball and a standalone binary, with the same built-in updates as x86_64.
 - **Sites that need a database work**, WhatsApp Web among them. A switch in Settings turns that off.
 - **An animated change of page** no longer closes the browser on computers without a graphics card.
 
@@ -70,6 +70,10 @@ A review of the whole browser led to more than 30 corrections. The ones to know 
 - **Permissions** count for one exact address, and the browser itself no longer fetches addresses inside your network because a page named them.
 - **A downloaded program** is shown in its folder and not started by a click in the list.
 
+### Updates
+- **Check and automatic updates:** `Settings → About` has *Check for updates* and two switches that are on by default: *Check for updates automatically* and *Automatically update Vireo on launch*. Vireo reads the releases of this repository, downloads the file for how it was installed, checks it against `SHA256SUMS.txt`, and installs it when the browser restarts.
+- **Linux and macOS:** the `.deb` asks for your system password and installs through `apt`. A writable AppImage, standalone binary or `.app` replaces itself. If macOS keeps Vireo in a place it cannot change, it opens the new `.dmg` for you to drag over the old application.
+
 ---
 
 ## New contributors
@@ -90,7 +94,7 @@ Thank you to [@itsvoltre](https://github.com/itsvoltre), who proposed and first 
 | `vireo-v1.0.0-beta.8-windows-x64.exe` | Standalone release executable. |
 
 ### Linux (x86_64)
-> **Requirement:** WebKitGTK 4.1 and OpenSSL 3. The `.deb` installs them; for the other files, [one command for your system](https://github.com/Hansolox80/gunwale#what-linux-needs) does.
+> **Requirement:** WebKitGTK 4.1 and OpenSSL 3. The `.deb` installs them; for the other files, install the packages of your system that provide WebKitGTK 4.1 and OpenSSL 3.
 
 | File | Description |
 |------|-------------|
@@ -110,7 +114,7 @@ Thank you to [@itsvoltre](https://github.com/itsvoltre), who proposed and first 
 | `vireo-v1.0.0-beta.8-linux-aarch64` | Standalone release binary. |
 
 ### macOS
-> **Requirement:** macOS 11 or newer.
+> **Requirement:** macOS 12 or newer.
 
 | File | Architecture | Description |
 |------|--------------|-------------|
@@ -155,9 +159,8 @@ Get-FileHash -Algorithm SHA256 .\vireo-v1.0.0-beta.8-windows-x64-setup.exe
 - Installers and binaries have no commercial signature, so Windows SmartScreen, macOS Gatekeeper or an antivirus may show a warning.
 - macOS builds pass compilation, lint and automated tests, but have not yet been tested by hand on physical macOS hardware. That includes updates there.
 - On macOS, WebKit has no way to send the Global Privacy Control and Do Not Track headers, and the vault key is kept in a protected file.
-- On Linux computers with ARM64, *Update and restart* isn't there yet: download the new version from the release page.
 - On Linux, films with copy protection (Netflix, Disney+, Prime Video) don't play: the web engine of the distributions has no Widevine.
-- Google can refuse the sign-in of an account in browsers built on WebView2, whatever they do: see [Common questions](https://github.com/Hansolox80/gunwale#common-questions).
+- Google can refuse the sign-in of an account in browsers built on WebView2, whatever they do.
 - On Linux, downloads use one connection and cannot be paused unless you retry them or use *Ask where to save*.
 - Pasting a long text copied from a web page can take a few seconds in rich editors such as Gemini, and a whole article can hold the tab for much longer: the editor works through the formatting that comes with the text. On Windows it took no longer than in Microsoft Edge in our tests; on Linux it takes longer than on Windows. Plain text is much faster, for example after passing it through Notepad.
 - On Windows keyboards with `AltGr`, such as US-International, `Ctrl+Alt+S` types a letter. Use `Alt+Shift+S` for Split View there.

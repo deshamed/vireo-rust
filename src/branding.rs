@@ -29,8 +29,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Whether this copy comes from the Microsoft Store, which updates and removes it (`--features store`).
 pub const FROM_STORE: bool = cfg!(feature = "store");
 
-/// Vireo is a local fork. Do not replace itself with upstream releases.
-pub const UPDATES_ENABLED: bool = false;
+/// Updates come from the releases of this repository.
+pub const UPDATES_ENABLED: bool = true;
 
 /// Release codename shown on the About page and metadata.
 pub const CODENAME: &str = "Keel";

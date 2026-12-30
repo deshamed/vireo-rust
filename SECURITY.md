@@ -1,7 +1,8 @@
 # Security policy
 
 Vireo opens untrusted websites and can keep passwords, so a security problem is worth
-reporting even when you are not sure about it. The built-in update checker is off in this fork.
+reporting even when you are not sure about it. The built-in updater takes files only from
+the releases of this repository, and each file is checked against `SHA256SUMS.txt`.
 
 ## Supported versions
 

@@ -7,7 +7,7 @@
   It uses the web engine already on your computer.
 </p>
 <p align="center">
-  <a href="#film">Film</a> &middot; <a href="#preview">Preview</a> &middot; <a href="#platforms">Platforms</a> &middot; <a href="#extensions-on-windows">Extensions</a> &middot; <a href="#community-fixes">Community fixes</a> &middot; <a href="#build-on-windows">Build</a> &middot; <a href="#credits-and-license">Credits</a> &middot; <a href="LICENSE">MIT License</a>
+  <a href="#film">Film</a> &middot; <a href="#preview">Preview</a> &middot; <a href="#platforms">Platforms</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#extensions-on-windows">Extensions</a> &middot; <a href="#community-fixes">Community fixes</a> &middot; <a href="#build-on-windows">Build</a> &middot; <a href="#credits-and-license">Credits</a> &middot; <a href="LICENSE">MIT License</a>
 </p>
 
 ## Film
@@ -30,15 +30,21 @@ The Extensions preview shows a sample unpacked extension named Reading Mode.
 
 ## Platforms
 
-- Windows: WebView2 is the primary target and the only platform with browser extensions. Extensions need WebView2 runtime `120.0.2210.55` or newer.
-- Linux: WebKitGTK 4.1. The engine code is present with the Vireo name, but this fork has not been tested on Linux.
-- macOS: WKWebView. The engine code is present with the Vireo name, but this fork has not been tested on macOS.
+- Windows: WebView2 is the primary target and the only platform with browser extensions. Extensions need WebView2 runtime `120.0.2210.55` or newer. The release page has an NSIS setup `.exe`, a portable ZIP, and a standalone `.exe`.
+- Linux: WebKitGTK 4.1, with x86_64 and ARM64 downloads on the release page: `.deb`, AppImage, tarball, and standalone binary.
+- macOS: WKWebView, with Apple Silicon and Intel downloads on the release page: `.dmg` and zipped `.app`.
+
+## Updates
+
+Open Settings, then About, and select **Check for updates**. Vireo checks the [releases of this repository](https://github.com/deshamed/vireo-rust/releases) and shows the update card when a newer version exists. Select **Update and restart** to install it.
+
+**Check for updates automatically** and **Automatically update Vireo on launch** are both on by default. Vireo checks at startup and once a day, downloads the file for how it was installed, checks it against `SHA256SUMS.txt`, and stages it for the next restart. A Linux `.deb` asks for your system password before `apt` installs it. If Vireo cannot install the file itself, the update card shows **View on GitHub** instead of **Update and restart**. On macOS, an application in a place it cannot change opens the new `.dmg` for you.
 
 ## Extensions on Windows
 
 Settings has an Extensions section. Add unpacked Manifest V2 and V3 extensions from a folder, turn them on or off, reload them after editing their files, and open their popup and options pages in Vireo tabs. Private windows do not load extensions. The Extensions toolbar button opens this section.
 
-Vireo also installs extensions downloaded from the Chrome Web Store with Add to Chrome. The `.crx` file is unpacked into the Vireo profile and loaded in normal windows. Some extensions need browser APIs that WebView2 does not provide, so they may not work. The built-in update checker is disabled, so Vireo never downloads an upstream Gunwale release over itself.
+Vireo also installs extensions downloaded from the Chrome Web Store with Add to Chrome. The `.crx` file is unpacked into the Vireo profile and loaded in normal windows. Some extensions need browser APIs that WebView2 does not provide, so they may not work.
 
 ## What else is inside
 

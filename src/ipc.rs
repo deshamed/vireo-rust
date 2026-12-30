@@ -2301,7 +2301,7 @@ mod tests {
                 assert_eq!(authorize(denied, body, Some("t")), Err(Denied::NotAllowed), "{denied:?}: {body}");
             }
         }
-        let list = authorize(Capability::Settings, &listing, None).unwrap();
+        let list = authorize(Capability::Settings, listing, None).unwrap();
         assert!(!list.is_action() && list.allowed_in_private(), "listing is read-only");
         for body in [add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str()] {
             let msg = authorize(Capability::Settings, body, None).unwrap();

@@ -266,8 +266,11 @@ fn file_ending(install: Install, os: &str, arch: &str) -> Option<&'static str> {
         (Install::WindowsSetup { .. }, "windows", "x86_64") => "-windows-x64-setup.exe",
         (Install::Program, "windows", "x86_64") => "-windows-x64.exe",
         (Install::Program, "linux", "x86_64") => "-linux-x86_64",
+        (Install::Program, "linux", "aarch64") => "-linux-aarch64",
         (Install::AppImage, "linux", "x86_64") => "-linux-x86_64.appimage",
+        (Install::AppImage, "linux", "aarch64") => "-linux-aarch64.appimage",
         (Install::Deb, "linux", "x86_64") => "_amd64.deb",
+        (Install::Deb, "linux", "aarch64") => "_arm64.deb",
         (Install::MacApp, "macos", "aarch64") => "-macos-arm64.zip",
         (Install::MacApp, "macos", "x86_64") => "-macos-x86_64.zip",
         (Install::MacDisk, "macos", "aarch64") => "-macos-arm64.dmg",
@@ -1222,7 +1225,7 @@ mod tests {
         assert_eq!(install_command(Path::new("/tmp/a'; b.deb")), r"sudo apt install '/tmp/a'\''; b.deb'");
     }
 
-    const NAMES: [&str; 11] = [
+    const NAMES: [&str; 15] = [
         "Vireo-v1.0.0-beta.4-linux-x86_64.AppImage",
         "Vireo-v1.0.0-beta.4-macos-arm64.dmg",
         "Vireo-v1.0.0-beta.4-macos-arm64.zip",
@@ -1234,6 +1237,10 @@ mod tests {
         "vireo-v1.0.0-beta.4-windows-x64-setup.exe",
         "vireo-v1.0.0-beta.4-windows-x64.exe",
         "vireo_1.0.0-beta.4_amd64.deb",
+        "Vireo-v1.0.0-beta.4-linux-aarch64.AppImage",
+        "vireo-v1.0.0-beta.4-linux-aarch64",
+        "vireo-v1.0.0-beta.4-linux-aarch64.tar.gz",
+        "vireo_1.0.0-beta.4_arm64.deb",
     ];
 
     fn sums(names: &[&str]) -> String {
@@ -1254,8 +1261,11 @@ mod tests {
             (everyone, "windows", "x86_64", NAMES[8]),
             (Install::Program, "windows", "x86_64", NAMES[9]),
             (Install::Program, "linux", "x86_64", NAMES[5]),
+            (Install::Program, "linux", "aarch64", NAMES[12]),
             (Install::AppImage, "linux", "x86_64", NAMES[0]),
+            (Install::AppImage, "linux", "aarch64", NAMES[11]),
             (Install::Deb, "linux", "x86_64", NAMES[10]),
+            (Install::Deb, "linux", "aarch64", NAMES[14]),
             (Install::MacApp, "macos", "aarch64", NAMES[2]),
             (Install::MacApp, "macos", "x86_64", NAMES[4]),
             (Install::MacDisk, "macos", "aarch64", NAMES[1]),
@@ -1264,7 +1274,7 @@ mod tests {
             assert_eq!(pick(&list, install, os, arch).as_deref(), Some(name), "{install:?} {os} {arch}");
         }
         // Nothing is published for these.
-        assert_eq!(pick(&list, Install::Program, "linux", "aarch64"), None);
+        assert_eq!(pick(&list, Install::Program, "linux", "riscv64"), None);
         assert_eq!(pick(&list, user, "windows", "aarch64"), None);
         assert_eq!(pick(&list, Install::Unknown, "linux", "x86_64"), None);
     }

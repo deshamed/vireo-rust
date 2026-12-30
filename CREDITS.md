@@ -42,7 +42,7 @@ All 52 issues in the tracker were reviewed. Large features such as profiles, boo
 
 ## Vireo fork work
 
-The Vireo name and logo, the interface rebrand, unpacked extension support and Chrome Web Store extension installs on Windows, layout and motion polish, documentation, preview images, product film, and film sound were made for this fork.
+The Vireo name and logo, the interface rebrand, unpacked extension support and Chrome Web Store extension installs on Windows, layout and motion polish, release files for Windows, Linux and macOS, the built-in updates from this repository, documentation, preview images, product film, and film sound were made for this fork.
 
 ## Product film and sound
 

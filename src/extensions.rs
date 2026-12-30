@@ -378,7 +378,7 @@ fn le32(bytes: &[u8], at: usize) -> Option<u32> {
 }
 
 fn windows_reserved(segment: &str) -> bool {
-    let stem = segment.split('.').next().unwrap_or(segment).trim_end_matches(|c| c == ' ' || c == '.').to_ascii_uppercase();
+    let stem = segment.split('.').next().unwrap_or(segment).trim_end_matches([' ', '.']).to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || matches!(stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")), Some(n) if n.len() == 1 && (b'1'..=b'9').contains(&n.as_bytes()[0]))
 }
@@ -479,7 +479,7 @@ fn extract_zip(zip: &[u8], dest: &Path) -> Result<(), CrxError> {
         if method != 0 && method != 8 {
             return Err(CrxError::BadArchive);
         }
-        let kind = ((attrs >> 16) & 0o170000) as u32;
+        let kind = (attrs >> 16) & 0o170000;
         if !matches!(kind, 0 | 0o100000 | 0o040000) {
             return Err(CrxError::UnsafeEntry);
         }
