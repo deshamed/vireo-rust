@@ -1588,9 +1588,22 @@ impl Browser {
     /// Apply privacy URL transforms (tracking-parameter stripping + HTTPS-Only upgrade).
     /// Returns `(final_url, upgraded_from_http_original, stripped_param_count)`.
     fn preprocess_navigation_url(&self, raw_url: &str) -> (String, Option<String>, u64) {
+        // The page inside a source view gets the same promises as one shown on its own.
+        if let Some(inner) = navigation::view_source_of(raw_url) {
+            let (stripped, upgraded_from, stripped_count) = self.preprocess_web_url(inner);
+            return (
+                format!("view-source:{stripped}"),
+                upgraded_from.map(|from| format!("view-source:{from}")),
+                stripped_count,
+            );
+        }
         if !is_web(raw_url) {
             return (raw_url.to_string(), None, 0);
         }
+        self.preprocess_web_url(raw_url)
+    }
+
+    fn preprocess_web_url(&self, raw_url: &str) -> (String, Option<String>, u64) {
         let (stripped, stripped_count) = if self.config.privacy.strip_tracking_params {
             let before = count_query_params(raw_url);
             let out = privacy::strip_tracking_params(raw_url);
@@ -3182,13 +3195,17 @@ impl Browser {
             let url = t.url.clone();
             let title = t.title.clone();
             let scroll = t.scroll;
+            // HTTPS upgrade succeeded cleanly, also when the tab shows the source of the page.
+            if has_page
+                && !self.tab_errors.contains_key(&tab)
+                && !self.engine_errors.contains(&tab)
+                && navigation::view_source_of(&url).unwrap_or(&url).starts_with("https://")
+            {
+                self.https_upgraded.remove(&tab);
+            }
             // While an error shows, the tab keeps the address that failed: nothing was visited.
             // Nor when the first load of the tab was stopped or had nothing to show.
             if has_page && is_web(&url) && !self.tab_errors.contains_key(&tab) && !self.engine_errors.contains(&tab) {
-                // HTTPS upgrade succeeded cleanly.
-                if url.starts_with("https://") {
-                    self.https_upgraded.remove(&tab);
-                }
                 if new_visit {
                     self.stats.record_page_visit(&url);
                 }
@@ -3486,15 +3503,19 @@ impl Browser {
         } else {
             (categorize_error_code(&code).to_string(), None, None)
         };
+        let inner_url = navigation::view_source_of(&url).unwrap_or(&url);
+        let upgraded_inner = |upgraded: &str| navigation::view_source_of(upgraded).unwrap_or(upgraded).to_string();
         if let Some((original, upgraded)) = self.https_upgraded.remove(&id)
-            && url.starts_with("https://")
-            && navigation::host_of(&url) == navigation::host_of(&upgraded)
+            && inner_url.starts_with("https://")
+            && navigation::host_of(inner_url) == navigation::host_of(&upgraded_inner(&upgraded))
             && may_open_over_http(&code)
         {
             let original = navigation::without_credentials(&original).into_owned();
             let encoded = utf8_percent_encode(&original, NON_ALPHANUMERIC).to_string();
             self.https_warnings.insert(id, original);
-            self.load_in_tab(Some(id), &format!("{}?url={encoded}", InternalPage::HttpsWarning.display_url()));
+            // The attempt and the warning are no pages for Back: it returns to the one before them, or
+            // to a New Tab, instead of loading the address that failed one more time.
+            self.load_in_tab_inner(Some(id), &format!("{}?url={encoded}", InternalPage::HttpsWarning.display_url()), false);
             return;
         }
 
@@ -4519,14 +4540,16 @@ impl Browser {
             }
             IpcMessage::HttpsWarningAction { action, url } => {
                 let Some(id) = source_tab else { return };
+                let target = navigation::view_source_of(&url).unwrap_or(&url);
                 if action != HttpsWarningAction::Back && self.https_warnings.get(&id) != Some(&url) {
                     // The page of an earlier start, or one that nobody was sent to. Asking for the address again
                     // brings the warning when it is due.
-                    if is_web(&url) {
+                    if is_web(&url) || (navigation::view_source_of(&url).is_some() && navigation::can_open(&url)) {
                         self.load_in_tab(Some(id), &url);
                     }
                     return;
                 }
+                let plain_http = target.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"));
                 match action {
                     HttpsWarningAction::Back => {
                         self.go_back();
@@ -4536,16 +4559,16 @@ impl Browser {
                         }
                     }
                     HttpsWarningAction::ContinueOnce => {
-                        if url.starts_with("http://")
-                            && let Some(host) = navigation::host_of(&url)
+                        if plain_http
+                            && let Some(host) = navigation::host_of(target)
                         {
                             self.temp_http_allowed.insert(host);
                             self.load_in_tab(Some(id), &url);
                         }
                     }
                     HttpsWarningAction::AllowSite => {
-                        if url.starts_with("http://")
-                            && let Some(host) = navigation::host_of(&url)
+                        if plain_http
+                            && let Some(host) = navigation::host_of(target)
                         {
                             let mut next = self.config.clone();
                             let mut ex = next.privacy.exception_for(&host);
@@ -6321,8 +6344,22 @@ fn session_address(url: &str) -> String {
     if url.len() <= SESSION_URL_LIMIT {
         return url.to_string();
     }
-    // Half an address opens nothing: leave out whole parts, from the end.
-    let shorter = url.split(['?', '#']).next().filter(|u| u.len() <= SESSION_URL_LIMIT).map(str::to_string);
+    // The page inside a source view is shortened like any other, and the wrapper stays.
+    if let Some(inner) = navigation::view_source_of(url) {
+        const WRAPPER: &str = "view-source:";
+        let short = shorten_address(inner, SESSION_URL_LIMIT.saturating_sub(WRAPPER.len()));
+        return if short.is_empty() { String::new() } else { format!("{WRAPPER}{short}") };
+    }
+    shorten_address(url, SESSION_URL_LIMIT)
+}
+
+/// An address that fits `limit`, or nothing when its host alone is longer: half an address opens
+/// nothing, so whole parts go, from the end.
+fn shorten_address(url: &str, limit: usize) -> String {
+    if url.len() <= limit {
+        return url.to_string();
+    }
+    let shorter = url.split(['?', '#']).next().filter(|u| u.len() <= limit).map(str::to_string);
     shorter.or_else(|| favicons::origin_of(url)).unwrap_or_default()
 }
 
@@ -6373,7 +6410,7 @@ fn reopen_tabs(tabs: &mut TabManager, session: &Session, now: Instant) -> Option
     let mut ids = Vec::with_capacity(session.tabs.len());
     let mut active = None;
     for (i, t) in session.tabs.iter().enumerate() {
-        if navigation::normalize_url(&t.url).is_none() {
+        if !navigation::can_restore(&t.url) {
             continue;
         }
         let id = tabs.open(&t.url, &t.title, Placement::End, t.pinned, true, now);
@@ -6453,6 +6490,33 @@ mod tests {
         let long = "x".repeat(SESSION_URL_LIMIT);
         assert_eq!(session_address(&format!("https://a.test/x?{long}")), "https://a.test/x");
         assert_eq!(session_address(&format!("https://a.test/{long}")), "https://a.test");
+        let source = "view-source:https://a.test/";
+        assert_eq!(session_address(source), if crate::platform::VIEW_SOURCE { source } else { "" });
+        let long_source = format!("view-source:https://a.test/?{long}");
+        let kept = session_address(&long_source);
+        if crate::platform::VIEW_SOURCE {
+            assert_eq!(kept, "view-source:https://a.test/");
+        } else {
+            assert!(kept.is_empty());
+        }
+    }
+
+    #[test]
+    fn source_tabs_come_back_after_a_restart_where_they_open() {
+        let now = Instant::now();
+        let source = "view-source:https://a.test/";
+        let mut tabs = TabManager::new();
+        tabs.open(source, "a.test", Placement::End, false, false, now);
+        let saved = session_of(&tabs, true, false);
+        let mut back = TabManager::new();
+        reopen_tabs(&mut back, &saved, now);
+        if crate::platform::VIEW_SOURCE {
+            assert_eq!(back.tabs().len(), 1);
+            assert_eq!(back.tabs()[0].url, source);
+        } else {
+            assert_eq!(saved.tabs[0].url, "");
+            assert!(back.tabs().is_empty());
+        }
     }
 
     /// B71-1: what was left in the language before.

@@ -59,9 +59,9 @@ All 52 issues in the [Gunwale issue tracker](https://github.com/Hansolox80/gunwa
 - **Sidebar tab settings (#58):** Tab width and "When many tabs are open" dim when the vertical sidebar is on. Tab style keeps Underline available for the sidebar.
 - **Middle-click on sidebar tabs (#59):** Middle-click closes a tab in a scrolling sidebar instead of starting auto-scroll.
 - **Multiple desktops on Windows (#20):** Launching Vireo on another virtual desktop opens a new window there instead of switching back. Based on PR #21 by Abhiruk.
-- **Local network HTTP on macOS (#45):** The macOS app now allows plain HTTP on the local network.
+- **Local network HTTP on macOS (#45):** The macOS app packaging now allows plain HTTP on the local network. This change has not been tested on macOS.
 
-Large features such as multiple profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not included.
+Large features such as multiple profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not included. Smaller open reports are also not included, such as remembering window size and maximized state (#85), Ctrl+Tab through recent tabs (#86), and sidebar label clipping while expanding (#78).
 
 ## Build on Windows
 

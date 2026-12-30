@@ -16,7 +16,7 @@ Vireo is a fork of Gunwale. This file thanks the people and projects whose work 
 - **ameeroz1995** for the IndexedDB setting ([issue #13](https://github.com/Hansolox80/gunwale/issues/13)) and Linux page animation work ([PR #15](https://github.com/Hansolox80/gunwale/pull/15)).
 - **hashcubed** for Linux ARM64 build support ([PR #16](https://github.com/Hansolox80/gunwale/pull/16)).
 - **madara896** for reading a site manifest when installing it as an app ([PR #47](https://github.com/Hansolox80/gunwale/pull/47)).
-- **ItzKubass** for view page source ([PR #55](https://github.com/Hansolox80/gunwale/pull/55)), the private New Tab bookmarks row ([PR #63](https://github.com/Hansolox80/gunwale/pull/63)), and background tab audio ([PR #66](https://github.com/Hansolox80/gunwale/pull/66)). These three fixes are included in this fork.
+- **ItzKubass** for view page source ([PR #55](https://github.com/Hansolox80/gunwale/pull/55)), the private New Tab bookmarks row ([PR #63](https://github.com/Hansolox80/gunwale/pull/63)), and background tab audio ([PR #66](https://github.com/Hansolox80/gunwale/pull/66)). The view-source loading, address, session, and HTTPS-warning parts of PR #55, and the other two fixes, are included in this fork.
 - **HARAJIT05** for Smooth mode animations ([PR #77](https://github.com/Hansolox80/gunwale/pull/77)), included in this fork.
 - **Abhiruk (abhirukprashan)** for multiple virtual desktops on Windows ([PR #21](https://github.com/Hansolox80/gunwale/pull/21)), included in this fork.
 - **Everyone who reported or tested issues in the Gunwale tracker**, including the reporters named below.
@@ -38,7 +38,7 @@ These fixes come from reports in the [Gunwale issue tracker](https://github.com/
 | [#65](https://github.com/Hansolox80/gunwale/issues/65) Background playlist stops | ItzKubass |
 | [#75](https://github.com/Hansolox80/gunwale/issues/75) No animations in Smooth mode | shahverdov |
 
-All 52 issues in the tracker were reviewed. Large features such as profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not part of this fork.
+All 52 issues in the tracker were reviewed. Large features such as profiles, bookmark folders, proxy settings, and Chrome Web Store downloads are not part of this fork. Smaller open reports such as window size restore (#85), recent-tab switching (#86), and sidebar label clipping (#78) are also not included. The macOS local HTTP change (#45) is not tested on macOS.
 
 ## Vireo fork work
 
