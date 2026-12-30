@@ -458,6 +458,20 @@ a.kv {
   margin-left: 8px;
 }
 
+.extension-row .row-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.extension-row .text {
+  flex: 1 1 260px;
+}
+
+.extension-folder,
+.extension-id {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Sliders, checkboxes, colours ---------- */
 .range-row {
   width: 260px;

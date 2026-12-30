@@ -106,7 +106,7 @@ fn parse_download_id(id: &str) -> Option<DownloadRef> {
     }
 }
 
-/// Extract the `url` query parameter from `gunwale://https-warning?url=...`.
+/// Extract the `url` query parameter from `vireo://https-warning?url=...`.
 fn extract_warning_target(tab_url: &str) -> String {
     let Some((_, query)) = tab_url.split_once('?') else { return String::new() };
     for (k, v) in url::form_urlencoded::parse(query.as_bytes()) {
@@ -205,6 +205,7 @@ impl Browser {
                 "appearance": appearance,
                 "stats": stats,
                 "update": self.update_status(),
+                "isPrivate": self.is_private(),
             }),
             Capability::HttpsWarning => {
                 let target = self.tabs.get(tab).map(|t| extract_warning_target(&t.url)).unwrap_or_default();

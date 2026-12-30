@@ -371,6 +371,11 @@ pub fn activation_token() -> Option<String> {
 }
 
 /// Bring the window to the front. Desktops that prevent focus stealing need the launch's token.
+/// Only Windows opens a window per virtual desktop.
+pub fn on_current_desktop(_window: &Window) -> bool {
+    true
+}
+
 pub fn raise_window(window: &Window, activation: Option<&str>) {
     let gtk_window = window.gtk_window();
     if let Some(token) = activation {
@@ -2731,7 +2736,7 @@ mod tests {
 
     #[test]
     fn signals_the_parent_ignores_are_read_from_the_process_status() {
-        let ignored = ignored_signals("Name:\tgunwale\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000001003\n");
+        let ignored = ignored_signals("Name:\tvireo\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000001003\n");
         assert_eq!([1, 2, 13, 15].map(|s| ignored & (1 << (s - 1)) != 0), [true, true, true, false]);
         assert_eq!(ignored_signals("Name:\tx\n"), 0);
     }

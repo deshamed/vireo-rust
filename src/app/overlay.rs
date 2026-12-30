@@ -211,6 +211,7 @@ impl Browser {
         // placed, so the height it reports is the final one.
         content["width"] = json!(anchor.width);
         content["appearance"] = self.appearance_payload();
+        content["isPrivate"] = json!(self.is_private());
         let js = format!("window.ov && window.ov.show({content});");
         if self.overlay.ready {
             self.views.eval_overlay(&js);

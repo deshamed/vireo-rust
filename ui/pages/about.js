@@ -67,6 +67,7 @@
       renderUpdate();
     } else if (msg.type === "state") {
       MB.applyAppearance(msg.appearance);
+      if (typeof msg.isPrivate === "boolean") document.documentElement.dataset.private = msg.isPrivate ? "true" : "";
       if (msg.update) {
         update = msg.update;
         renderUpdate();

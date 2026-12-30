@@ -1,4 +1,4 @@
-//! Product identity for Gunwale.
+//! Product identity for Vireo.
 //!
 //! Every user-visible or on-disk reference to the product identity comes from
 //! this module. The UI never hard-codes the name either: it receives it through
@@ -6,19 +6,19 @@
 //! the `{app}` placeholder.
 
 /// Human-readable product name shown in the window title and UI.
-pub const APP_NAME: &str = "Gunwale";
+pub const APP_NAME: &str = "Vireo";
 
 /// Reverse-DNS application identifier (used for OS integration).
-pub const APP_ID: &str = "dev.gunwale.Browser";
+pub const APP_ID: &str = "dev.vireo.Browser";
 
-/// Scheme used for internal pages, e.g. `gunwale://settings`.
-pub const PROTOCOL_SCHEME: &str = "gunwale";
+/// Scheme used for internal pages, e.g. `vireo://settings`.
+pub const PROTOCOL_SCHEME: &str = "vireo";
 
 /// Directory name used under the OS config/data directories.
-pub const CONFIG_DIR_NAME: &str = "Gunwale";
+pub const CONFIG_DIR_NAME: &str = "Vireo";
 
 /// Organisation segment used by `directories::ProjectDirs` (macOS / Windows).
-pub const ORGANIZATION: &str = "Gunwale Project";
+pub const ORGANIZATION: &str = "Vireo Project";
 
 /// Qualifier segment used by `directories::ProjectDirs` (macOS bundle style).
 pub const QUALIFIER: &str = "dev";
@@ -28,6 +28,9 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Whether this copy comes from the Microsoft Store, which updates and removes it (`--features store`).
 pub const FROM_STORE: bool = cfg!(feature = "store");
+
+/// Vireo is a local fork. Do not replace itself with upstream releases.
+pub const UPDATES_ENABLED: bool = false;
 
 /// Release codename shown on the About page and metadata.
 pub const CODENAME: &str = "Keel";
@@ -80,13 +83,13 @@ pub fn channel_name() -> &'static str {
 }
 
 /// GitHub repository owner (used by the lightweight update checker and links).
-pub const REPO_OWNER: &str = "Hansolox80";
+pub const REPO_OWNER: &str = "deshamed";
 
 /// GitHub repository name (used by the lightweight update checker and links).
-pub const REPO_NAME: &str = "gunwale";
+pub const REPO_NAME: &str = "vireo-rust";
 
 /// Source repository URL.
-pub const REPOSITORY_URL: &str = "https://github.com/Hansolox80/gunwale";
+pub const REPOSITORY_URL: &str = "https://github.com/deshamed/vireo-rust";
 
 /// GitHub Releases API endpoint for checking the latest version.
 pub fn releases_api_url() -> String {

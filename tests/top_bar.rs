@@ -117,7 +117,7 @@ fn the_engine_of_windows_never_keeps_what_is_typed_here() {
 
 #[test]
 fn the_login_detector_never_copies_huge_values() {
-    let script = gunwale::autofill::build_login_detector_script("secret");
+    let script = vireo::autofill::build_login_detector_script("secret");
     for costly in ["Listener(\"input\"", "Listener(\"paste\"", "Listener(\"change\"", "MutationObserver"] {
         assert!(!script.contains(costly), "the detector must not run while a page's field changes: {costly}");
     }
@@ -163,7 +163,7 @@ fn the_text_cursor_rests_when_nobody_types() {
 
 #[test]
 fn calls_work_and_sites_do_not_learn_the_local_address() {
-    use gunwale::privacy::{PrivacySettings, SiteException, build_protection_script};
+    use vireo::privacy::{PrivacySettings, SiteException, build_protection_script};
     let script = |settings: PrivacySettings| build_protection_script(&settings, Some("a.example"), 1);
     let scenario = |script: &str, relay: &str| {
         format!(
@@ -213,7 +213,7 @@ fn calls_work_and_sites_do_not_learn_the_local_address() {
 /// another site learns nothing.
 #[test]
 fn the_sign_in_page_of_google_sees_the_device_as_it_is() {
-    use gunwale::privacy::{PrivacySettings, SIGN_IN_OF_GOOGLE, build_protection_script};
+    use vireo::privacy::{PrivacySettings, SIGN_IN_OF_GOOGLE, build_protection_script};
     let script = build_protection_script(&PrivacySettings::strict(), Some("www.youtube.com"), 1);
     let page = |site: &str| format!(r#"{{ location: {{ origin: "https://{site}" }} }}"#);
     let of_another_site = r#"{ get location() { return { get origin() { throw new Error("another site"); } }; } }"#;
@@ -816,8 +816,8 @@ fn an_answer_that_is_late_never_takes_back_a_newer_change() {
 }
 
 /// The preferences of the New Tab page, all of them, as Rust sends them.
-fn new_tab_prefs(change: impl FnOnce(&mut gunwale::config::NewTabPrefs)) -> String {
-    let mut prefs = gunwale::config::NewTabPrefs::default();
+fn new_tab_prefs(change: impl FnOnce(&mut vireo::config::NewTabPrefs)) -> String {
+    let mut prefs = vireo::config::NewTabPrefs::default();
     change(&mut prefs);
     serde_json::to_string(&prefs).expect("it is plain data")
 }
@@ -948,5 +948,42 @@ fn numbers_follow_the_forms_of_each_language() {
         same(texts("pt-BR"), ["0 things", "1 thing", "2 things", "33%"], "Portuguese");
         same(texts("fr"), ["0 thing", "1 thing", "2 things", "33\u00a0%"], "French has one form for 0 and 1");
         same(texts("ru"), ["0 things", "1 thing", "2 things", "33\u00a0%"], "Russian");
+    "#);
+}
+
+#[test]
+fn tab_motion_only_runs_for_live_changes_and_respects_preferences() {
+    run(r#"
+        var strip = document.getElementById("tabs");
+        function paint(ids, motion, saving) {
+            show(ids[0], "https://a.example/", {
+                appearance: { layout: "standard", motion: motion, energySaverActive: saving },
+                tabs: ids.map(function (id) { return { id: id, title: "Tab", url: "https://a.example/" }; })
+            });
+        }
+        paint([1, 2], "smooth");
+        same(strip.firstChild.classList.contains("mb-tab-enter"), false, "no session entrance");
+        paint([1, 3, 2], "smooth");
+        var middle = strip.children[1];
+        same(middle.classList.contains("mb-tab-enter"), true, "enter");
+        fire(middle, "animationend", { animationName: "mb-tab-enter" });
+        paint([1, 3, 2], "smooth");
+        same(middle.classList.contains("mb-tab-enter"), false, "no replay on updates");
+        paint([1, 2], "smooth");
+        same(middle.inert, true, "closing tab cannot be selected");
+        same(strip.children[1] === middle, true, "stay in place");
+        fire(middle, "animationend", { animationName: "mb-tab-exit" });
+        same(strip.children.length, 2, "remove after exit");
+        paint([1, 2, 3], "snappy");
+        paint([1, 2], "snappy");
+        wait(300);
+        same(strip.children.length, 2, "rapid close without animation events");
+        ["off", "reduced", "smooth"].forEach(function (mode) {
+            var saving = mode === "smooth";
+            paint([1, 2, 3], mode, saving);
+            same(strip.children[2].classList.contains("mb-tab-enter"), false, "skip entrance");
+            paint([1, 2], mode, saving);
+            same(strip.children.length, 2, "instant close");
+        });
     "#);
 }

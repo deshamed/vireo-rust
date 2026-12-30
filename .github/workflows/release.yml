@@ -62,15 +62,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item -LiteralPath target/x86_64-pc-windows-msvc/release/gunwale.exe `
-            -Destination "dist/gunwale-v$($env:VERSION)-windows-x64.exe" -Force
+          Copy-Item -LiteralPath target/x86_64-pc-windows-msvc/release/vireo.exe `
+            -Destination "dist/vireo-v$($env:VERSION)-windows-x64.exe" -Force
 
       - name: Build portable ZIP
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           pwsh -NoProfile -File packaging/windows/make_portable.ps1 `
-            -Binary target/x86_64-pc-windows-msvc/release/gunwale.exe `
+            -Binary target/x86_64-pc-windows-msvc/release/vireo.exe `
             -OutDir dist `
             -Version "$env:VERSION" `
             -Arch x64
@@ -96,9 +96,9 @@ jobs:
               throw "makensis.exe not found after installing NSIS"
             }
           }
-          $binPath = (Resolve-Path target/x86_64-pc-windows-msvc/release/gunwale.exe).Path
+          $binPath = (Resolve-Path target/x86_64-pc-windows-msvc/release/vireo.exe).Path
           $distPath = (Resolve-Path dist).Path
-          $outFile = Join-Path $distPath "gunwale-v$($env:VERSION)-windows-x64-setup.exe"
+          $outFile = Join-Path $distPath "vireo-v$($env:VERSION)-windows-x64-setup.exe"
           & $makensis `
             "/DVERSION=$($env:VERSION)" `
             "/DBINARY=$binPath" `
@@ -150,22 +150,22 @@ jobs:
       - name: Package tar.gz archive and standalone binary
         run: |
           mkdir -p dist
-          install -m 0755 "target/${RUST_TARGET}/release/gunwale" "dist/gunwale-v${VERSION}-linux-${ARCH}"
-          STAGE="dist-stage/gunwale-v${VERSION}-linux-${ARCH}"
+          install -m 0755 "target/${RUST_TARGET}/release/vireo" "dist/vireo-v${VERSION}-linux-${ARCH}"
+          STAGE="dist-stage/vireo-v${VERSION}-linux-${ARCH}"
           mkdir -p "${STAGE}"
-          install -m 0755 "target/${RUST_TARGET}/release/gunwale" "${STAGE}/gunwale"
+          install -m 0755 "target/${RUST_TARGET}/release/vireo" "${STAGE}/vireo"
           install -m 0644 LICENSE "${STAGE}/LICENSE"
           install -m 0644 THIRD-PARTY-NOTICES.md "${STAGE}/THIRD-PARTY-NOTICES.md"
           install -m 0644 README.md "${STAGE}/README.md"
-          install -m 0644 packaging/linux/gunwale.desktop "${STAGE}/gunwale.desktop"
-          install -m 0644 assets/icons/gunwale-256.png "${STAGE}/gunwale.png"
-          tar -C dist-stage -czf "dist/gunwale-v${VERSION}-linux-${ARCH}.tar.gz" "gunwale-v${VERSION}-linux-${ARCH}"
+          install -m 0644 packaging/linux/vireo.desktop "${STAGE}/vireo.desktop"
+          install -m 0644 assets/icons/vireo-256.png "${STAGE}/vireo.png"
+          tar -C dist-stage -czf "dist/vireo-v${VERSION}-linux-${ARCH}.tar.gz" "vireo-v${VERSION}-linux-${ARCH}"
           rm -rf dist-stage
 
       - name: Package Debian (.deb)
         run: |
           bash packaging/linux/build_deb.sh \
-            --binary "target/${RUST_TARGET}/release/gunwale" \
+            --binary "target/${RUST_TARGET}/release/vireo" \
             --version "${VERSION}" \
             --arch "${DEB_ARCH}" \
             --out-dir dist
@@ -173,7 +173,7 @@ jobs:
       - name: Package AppImage
         run: |
           bash packaging/linux/build_appimage.sh \
-            --binary "target/${RUST_TARGET}/release/gunwale" \
+            --binary "target/${RUST_TARGET}/release/vireo" \
             --version "${VERSION}" \
             --arch "${ARCH}" \
             --out-dir dist
@@ -224,13 +224,13 @@ jobs:
         run: |
           package() {
             bash packaging/macos/build_app.sh \
-              --binary "target/$1/release/gunwale" \
+              --binary "target/$1/release/vireo" \
               --version "${VERSION}" \
               --arch "$2" \
               --out-dir "dist/$2" \
               --dmg
             # Upload archives (.zip / .dmg) rather than the loose .app bundle directory
-            rm -rf "dist/$2/Gunwale.app"
+            rm -rf "dist/$2/Vireo.app"
           }
           package aarch64-apple-darwin arm64
           package x86_64-apple-darwin x86_64

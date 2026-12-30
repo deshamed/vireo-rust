@@ -367,9 +367,14 @@
     section.querySelectorAll("[data-shown-for]").forEach(function (part) { part.hidden = !meets(part.dataset.shownFor); });
     section.querySelectorAll("[data-requires]").forEach(function (row) {
       // A row in a group that is off is off too.
-      var on = meets(row.dataset.requires) && !row.parentElement.closest("[data-requires].disabled");
+      var parentOff = !!row.parentElement.closest("[data-requires].disabled");
+      var on = meets(row.dataset.requires) && !parentOff;
+      // Some choices in a dimmed row still apply in the current layout.
+      var keep = (row.dataset.keepOptions || "").split("|");
       row.classList.toggle("disabled", !on);
-      row.querySelectorAll("input, select").forEach(function (c) { c.disabled = !on; });
+      row.querySelectorAll("input, select").forEach(function (c) {
+        c.disabled = !(on || (!parentOff && keep.indexOf(c.value) !== -1));
+      });
     });
   }
 
@@ -2818,6 +2823,166 @@
   };
 
   // ------------------------------------------------------------------
+  // 12b. Browser extensions
+  // ------------------------------------------------------------------
+
+  SECTIONS.extensions = function () {
+    var items = [];
+    var loaded = false;
+    var supported = true;
+    var serverPrivate = false;
+    var minVersion = "120.0.2210.55";
+    var busy = false;
+    var status = { text: "", tone: "" };
+
+    function send(cmd, extra) {
+      MB.send(Object.assign({ cmd: cmd }, extra || {}));
+    }
+
+    function setExtensionStatus(text, tone) {
+      status = { text: text || "", tone: tone || "" };
+      setStatus($("extensions-status"), status.text, status.tone);
+    }
+
+    function buildRow(ext) {
+      var name = ext.name || ext.id;
+      var row = el("div", "setting extension-row");
+      row.classList.toggle("off", !ext.enabled);
+      var text = el("div", "text");
+      text.appendChild(el("div", "label", name));
+      if (ext.folder) text.appendChild(el("div", "hint extension-folder", MB.t("settings.extensions.folder", { path: ext.folder })));
+      text.appendChild(el("div", "hint code extension-id", ext.id));
+
+      var tools = el("div", "row-tools");
+      var canOpen = !!ext.enabled && !busy;
+      if (ext.popup) {
+        var popup = button("btn ghost", MB.t("settings.extensions.popup"), function () {
+          if (!canOpen) return;
+          send("openExtensionPage", { id: ext.id, page: "popup" });
+        });
+        popup.disabled = !canOpen;
+        tools.appendChild(popup);
+      }
+      if (ext.options) {
+        var options = button("btn ghost", MB.t("settings.extensions.options"), function () {
+          if (!canOpen) return;
+          send("openExtensionPage", { id: ext.id, page: "options" });
+        });
+        options.disabled = !canOpen;
+        tools.appendChild(options);
+      }
+      var reload = iconButton("restore", "settings.extensions.reload", function () {
+        if (busy) return;
+        busy = true;
+        setExtensionStatus("", "");
+        render();
+        send("reloadExtension", { id: ext.id });
+      });
+      reload.disabled = busy;
+      tools.appendChild(reload);
+      var remove = iconButton("remove", "settings.extensions.remove", function () {
+        if (busy) return;
+        confirmAction({
+          title: MB.t("settings.extensions.confirmRemoveTitle", { name: name }),
+          desc: MB.t("settings.extensions.confirmRemoveDesc"),
+          confirmLabel: MB.t("settings.extensions.removeConfirm"),
+          onConfirm: function () {
+            if (busy) return;
+            busy = true;
+            setExtensionStatus("", "");
+            render();
+            send("removeExtension", { id: ext.id });
+          },
+        });
+      });
+      remove.disabled = busy;
+      tools.appendChild(remove);
+
+      var toggle = el("input", "switch");
+      toggle.type = "checkbox";
+      toggle.checked = !!ext.enabled;
+      toggle.disabled = busy;
+      toggle.setAttribute("aria-label", MB.t("settings.extensions.enable", { name: name }));
+      toggle.addEventListener("change", function () {
+        if (busy) {
+          toggle.checked = !toggle.checked;
+          return;
+        }
+        busy = true;
+        setExtensionStatus("", "");
+        render();
+        send("setExtensionEnabled", { id: ext.id, enabled: toggle.checked });
+      });
+      tools.appendChild(toggle);
+
+      row.appendChild(text);
+      row.appendChild(tools);
+      return row;
+    }
+
+    function render() {
+      var add = $("add-extension");
+      var list = $("extension-list");
+      var isPrivate = !!state.isPrivate || serverPrivate;
+      var unavailable = loaded && !supported;
+
+      $("extensions-private-notice").hidden = !isPrivate;
+      $("extensions-unsupported").hidden = !unavailable || isPrivate;
+      if (unavailable) {
+        setText($("extensions-unsupported-text"), MB.t("settings.extensions.unsupported") + " " + MB.t("settings.extensions.unsupportedHint", { version: minVersion }));
+      }
+      add.disabled = !loaded || busy || isPrivate || !supported;
+      $("extensions-security").hidden = isPrivate || unavailable;
+
+      list.textContent = "";
+      list.hidden = !loaded || isPrivate || !supported || !items.length;
+      $("extensions-empty").hidden = !loaded || isPrivate || !supported || items.length > 0;
+      if (loaded && !isPrivate && supported) {
+        items.forEach(function (ext) { list.appendChild(buildRow(ext)); });
+      }
+      setStatus($("extensions-status"), status.text, status.tone);
+    }
+
+    onClick("add-extension", function () {
+      if (busy || !supported || state.isPrivate) return;
+      busy = true;
+      setExtensionStatus("", "");
+      render();
+      send("addExtension");
+    });
+
+    handlers.extensions = function (msg) {
+      loaded = true;
+      busy = false;
+      items = Array.isArray(msg.items) ? msg.items : [];
+      serverPrivate = !!msg.private;
+      supported = msg.supported !== false;
+      if (msg.minVersion) minVersion = msg.minVersion;
+      render();
+    };
+
+    handlers.extensionError = function (msg) {
+      busy = false;
+      setExtensionStatus(msg.message || MB.t("settings.extensions.actionFailed"), "error");
+      render();
+    };
+
+    handlers.extensionIdle = function () {
+      busy = false;
+      render();
+    };
+
+    handlers.extensionToast = function (msg) {
+      busy = false;
+      setExtensionStatus("", "");
+      render();
+      if (msg.message) toast(msg.message);
+    };
+
+    return { render: render, show: function () { busy = false; loaded = false; setExtensionStatus("", ""); render(); send("getExtensions"); } };
+  };
+
+  // ------------------------------------------------------------------
   // 12. Import & export
   // ------------------------------------------------------------------
 
@@ -3367,7 +3532,9 @@
     window.scrollTo(0, 0);
 
     var root = document.documentElement.dataset;
-    if (previous && root.motion !== "reduced" && root.energySaver !== "true") $(id).classList.add("mb-section-enter");
+    if ((root.motion === "smooth" || root.motion === "snappy") && root.energySaver !== "true") {
+      $(id).classList.add("mb-section-enter");
+    }
 
     document.querySelectorAll(".sidebar a").forEach(function (a) {
       if (a.hash === "#" + id) a.setAttribute("aria-current", "page");
@@ -3551,6 +3718,7 @@
       if (msg[key] !== undefined) state[key] = msg[key];
     });
     if (msg.appearance) state.systemDark = msg.appearance.systemDark !== false;
+    if (typeof state.isPrivate === "boolean") document.documentElement.dataset.private = state.isPrivate ? "true" : "";
     state.autostartEnabled = state.autostartEnabled && !state.autostartBlocked;
     if (msg.update) update = msg.update;
 

@@ -117,7 +117,7 @@ fn news(markdown: &str) -> Notes {
                 skipping = NOT_NEWS.iter().any(|word| title.contains(word));
                 skip_level = level;
             }
-            // The title of the page itself ("Gunwale 1.0") does not start the news.
+            // The title of the page itself ("Vireo 1.0") does not start the news.
             seen_heading |= level > 1 && !summary.is_empty();
             groups.push(Vec::new());
             paragraph_open = false;

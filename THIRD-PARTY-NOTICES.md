@@ -1,14 +1,14 @@
 # Third-party notices
 
-Gunwale's own code is under the [MIT License](LICENSE). The parts below are not:
+Vireo is a fork of Gunwale. Gunwale's code and the Vireo changes are under the [MIT License](LICENSE). The parts below are not:
 they are under the Mozilla Public License 2.0, whose text is at
 <https://mozilla.org/MPL/2.0/>, except for the last one, which comes with its own.
 
 ## Libraries built into the program, unmodified
 
 The source code of each one, at the version used, can be downloaded from the page
-given here. The versions of a release are in the `Cargo.lock` file of its source
-code, at <https://github.com/Hansolox80/gunwale>.
+given here. The versions used are in the `Cargo.lock` file of this repository.
+Gunwale's source code is at <https://github.com/Hansolox80/gunwale>.
 
 | Library | Used for | Source code |
 | --- | --- | --- |

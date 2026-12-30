@@ -1,6 +1,6 @@
-# Gunwale Versioning Guide
+# Vireo Versioning Guide
 
-Gunwale uses a **commercial-style display version paired with a nautical codename**, backed strictly by **SemVer 2.0.0** underneath so `Cargo.toml`, Git tags, CI/CD release workflows, and the built-in update checker (`src/updater.rs`) remain 100% standard and deterministic.
+Vireo uses a **commercial-style display version paired with a nautical codename**, backed strictly by **SemVer 2.0.0** underneath so `Cargo.toml`, Git tags, CI/CD release workflows, and the built-in update checker (`src/updater.rs`) remain 100% standard and deterministic.
 
 ---
 
@@ -8,8 +8,8 @@ Gunwale uses a **commercial-style display version paired with a nautical codenam
 
 | Channel | Purpose | GitHub Release Flag | Display Example |
 |---------|---------|---------------------|-----------------|
-| **Harbor** *(Stable)* | Tested, day-to-day releases. | *Latest* (not pre-release) | `Gunwale 1.0 — Keel` |
-| **Open Sea** *(Beta / RC)* | New features and testing before a Harbor release. | *Pre-release* | `Gunwale 1.0-b8 — Keel` |
+| **Harbor** *(Stable)* | Tested, day-to-day releases. | *Latest* (not pre-release) | `Vireo 1.0 — Keel` |
+| **Open Sea** *(Beta / RC)* | New features and testing before a Harbor release. | *Pre-release* | `Vireo 1.0-b8 — Keel` |
 | **Storm** *(Experimental / Nightly — planned)* | Fast continuous-integration builds for testing bleeding-edge work. | *Pre-release* (future) | — |
 
 ---
@@ -20,12 +20,12 @@ Gunwale uses a **commercial-style display version paired with a nautical codenam
 
 | Channel | Display Name (UI / Release Title) | `Cargo.toml` | Git Tag | GitHub Pre-release |
 |---------|-----------------------------------|--------------|---------|--------------------|
-| **Open Sea** *(Beta)* | `Gunwale 1.0-b8 — Keel` | `1.0.0-beta.8` | `v1.0.0-beta.8` | Yes |
-| **Open Sea** *(RC)* | `Gunwale 1.0-rc1 — Keel` | `1.0.0-rc.1` | `v1.0.0-rc.1` | Yes |
-| **Harbor** *(Stable)* | `Gunwale 1.0 — Keel` | `1.0.0` | `v1.0.0` | No (*Latest*) |
-| **Harbor** *(Patch)* | `Gunwale 1.0.1 — Keel` | `1.0.1` | `v1.0.1` | No |
-| **Open Sea** *(Next minor)* | `Gunwale 1.1-b1 — Bowline` | `1.1.0-beta.1` | `v1.1.0-beta.1` | Yes |
-| **Harbor** *(Stable)* | `Gunwale 1.1 — Bowline` | `1.1.0` | `v1.1.0` | No |
+| **Open Sea** *(Beta)* | `Vireo 1.0-b8 — Keel` | `1.0.0-beta.8` | `v1.0.0-beta.8` | Yes |
+| **Open Sea** *(RC)* | `Vireo 1.0-rc1 — Keel` | `1.0.0-rc.1` | `v1.0.0-rc.1` | Yes |
+| **Harbor** *(Stable)* | `Vireo 1.0 — Keel` | `1.0.0` | `v1.0.0` | No (*Latest*) |
+| **Harbor** *(Patch)* | `Vireo 1.0.1 — Keel` | `1.0.1` | `v1.0.1` | No |
+| **Open Sea** *(Next minor)* | `Vireo 1.1-b1 — Bowline` | `1.1.0-beta.1` | `v1.1.0-beta.1` | Yes |
+| **Harbor** *(Stable)* | `Vireo 1.1 — Bowline` | `1.1.0` | `v1.1.0` | No |
 
 ---
 
@@ -73,7 +73,7 @@ Gunwale uses a **commercial-style display version paired with a nautical codenam
    git push origin main vX.Y.Z[-prerelease]
    ```
 6. **Verify the GitHub Release:**
-   - Confirm the release title follows `Gunwale X.Y[-bN|-rcN] — <Codename> (<Channel>)`.
+   - Confirm the release title follows `Vireo X.Y[-bN|-rcN] — <Codename> (<Channel>)`.
    - Confirm the *Pre-release* flag matches the channel (**Open Sea** = checked, **Harbor** = unchecked / *Latest*).
    - Confirm all platform binaries/installers and `SHA256SUMS.txt` are attached and checksums verify cleanly.
    - Confirm the attestations: `gh attestation verify <file> --repo Hansolox80/gunwale`.

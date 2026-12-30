@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a macOS Gunwale.app bundle (plus zipped archive and optional .dmg).
+# Build a macOS Vireo.app bundle (plus zipped archive and optional .dmg).
 #
 # Usage:
 #   packaging/macos/build_app.sh [--binary PATH] [--version VER] [--arch ARCH] [--out-dir DIR] [--dmg]
@@ -9,7 +9,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 
-BINARY="${REPO_ROOT}/target/release/gunwale"
+BINARY="${REPO_ROOT}/target/release/vireo"
 VERSION=""
 ARCH="$(uname -m)"
 OUT_DIR="${REPO_ROOT}/dist"
@@ -53,7 +53,7 @@ OUT_DIR="$(cd -- "${OUT_DIR}" && pwd)"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
-APP_NAME="Gunwale"
+APP_NAME="Vireo"
 APP_BUNDLE="${WORK_DIR}/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
@@ -61,19 +61,19 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
-install -m 0755 "${BINARY}" "${MACOS_DIR}/gunwale"
+install -m 0755 "${BINARY}" "${MACOS_DIR}/vireo"
 install -m 0644 "${REPO_ROOT}/LICENSE" "${RESOURCES_DIR}/LICENSE"
 install -m 0644 "${REPO_ROOT}/THIRD-PARTY-NOTICES.md" "${RESOURCES_DIR}/THIRD-PARTY-NOTICES.md"
 
 # Generate .icns via iconutil + sips on macOS; fall back to PNG elsewhere
-ICON_ENTRY="gunwale.png"
-SRC_PNG="${REPO_ROOT}/assets/icons/gunwale-256.png"
-SRC_PNG_128="${REPO_ROOT}/assets/icons/gunwale-128.png"
+ICON_ENTRY="vireo.png"
+SRC_PNG="${REPO_ROOT}/assets/icons/vireo-256.png"
+SRC_PNG_128="${REPO_ROOT}/assets/icons/vireo-128.png"
 SRC_PNG_64="${REPO_ROOT}/assets/icons/logo-64.png"
 SRC_PNG_32="${REPO_ROOT}/assets/icons/logo-32.png"
 
 if command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
-  ICONSET_DIR="${WORK_DIR}/gunwale.iconset"
+  ICONSET_DIR="${WORK_DIR}/vireo.iconset"
   mkdir -p "${ICONSET_DIR}"
 
   sips -z 16 16     "${SRC_PNG}" --out "${ICONSET_DIR}/icon_16x16.png"      >/dev/null
@@ -87,10 +87,10 @@ if command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
   sips -z 512 512   "${SRC_PNG}" --out "${ICONSET_DIR}/icon_512x512.png"    >/dev/null
   sips -z 1024 1024 "${SRC_PNG}" --out "${ICONSET_DIR}/icon_512x512@2x.png" >/dev/null
 
-  iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/gunwale.icns"
-  ICON_ENTRY="gunwale.icns"
+  iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/vireo.icns"
+  ICON_ENTRY="vireo.icns"
 else
-  install -m 0644 "${SRC_PNG}" "${RESOURCES_DIR}/gunwale.png"
+  install -m 0644 "${SRC_PNG}" "${RESOURCES_DIR}/vireo.png"
 fi
 
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
@@ -101,17 +101,17 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>Gunwale</string>
+  <string>Vireo</string>
   <key>CFBundleExecutable</key>
-  <string>gunwale</string>
+  <string>vireo</string>
   <key>CFBundleIconFile</key>
   <string>${ICON_ENTRY}</string>
   <key>CFBundleIdentifier</key>
-  <string>dev.gunwale.Browser</string>
+  <string>dev.vireo.Browser</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Gunwale</string>
+  <string>Vireo</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -122,6 +122,11 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <string>public.app-category.productivity</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
   <key>NSCameraUsageDescription</key>
   <string>Websites you allow can use the camera.</string>
   <key>NSHighResolutionCapable</key>
@@ -149,10 +154,10 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
       <key>CFBundleURLName</key>
-      <string>dev.gunwale.Browser</string>
+      <string>dev.vireo.Browser</string>
       <key>CFBundleURLSchemes</key>
       <array>
-        <string>gunwale</string>
+        <string>vireo</string>
       </array>
     </dict>
   </array>
@@ -206,7 +211,7 @@ rm -rf "${OUT_DIR}/${APP_NAME}.app"
 cp -R "${APP_BUNDLE}" "${OUT_DIR}/${APP_NAME}.app"
 
 # Create zipped .app archive for GitHub Releases
-ZIP_FILE="${OUT_DIR}/Gunwale-v${VERSION}-macos-${ARCH}.zip"
+ZIP_FILE="${OUT_DIR}/Vireo-v${VERSION}-macos-${ARCH}.zip"
 rm -f "${ZIP_FILE}"
 if command -v ditto >/dev/null 2>&1; then
   ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${ZIP_FILE}"
@@ -221,7 +226,7 @@ if [[ "${CREATE_DMG}" -eq 1 ]]; then
     echo "Warning: hdiutil not available; skipping .dmg creation" >&2
   else
     DMG_STAGE="${WORK_DIR}/dmg-stage"
-    DMG_FILE="${OUT_DIR}/Gunwale-v${VERSION}-macos-${ARCH}.dmg"
+    DMG_FILE="${OUT_DIR}/Vireo-v${VERSION}-macos-${ARCH}.dmg"
     mkdir -p "${DMG_STAGE}"
     cp -R "${APP_BUNDLE}" "${DMG_STAGE}/${APP_NAME}.app"
     ln -s /Applications "${DMG_STAGE}/Applications"

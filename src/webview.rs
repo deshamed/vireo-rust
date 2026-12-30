@@ -55,7 +55,8 @@ use crate::tabs::{SplitOrientation, SplitView, TabId};
 use crate::timemachine::library::Handle;
 use crate::timemachine::store::from_hex;
 
-const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icons/gunwale-48.png");
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icons/vireo-48.png");
+const PRIVATE_WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icons/vireo-private-48.png");
 
 /// How long to wait for the engine of a copy that just closed, and between two tries.
 const PROFILE_BUSY_LIMIT: Duration = Duration::from_secs(10);
@@ -72,11 +73,14 @@ const OVERLAY_RESTS: Duration = Duration::from_secs(1);
 /// The same for one that was only prepared: the pointer passed and no panel was opened.
 const OVERLAY_UNUSED: Duration = Duration::from_secs(8);
 
-/// Decode the embedded 48x48 rounded-square PNG window icon once (< 1 KB compressed).
-fn window_icon() -> Option<Icon> {
-    static DECODED: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
-    let cached = DECODED.get_or_init(|| {
-        let img = image::load_from_memory(WINDOW_ICON_PNG).ok()?.to_rgba8();
+/// Decode an embedded 48x48 PNG window icon once. Private windows get the light logo with a dark bird.
+fn window_icon(private: bool) -> Option<Icon> {
+    static NORMAL: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
+    static PRIVATE: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
+    let slot = if private { &PRIVATE } else { &NORMAL };
+    let bytes = if private { PRIVATE_WINDOW_ICON_PNG } else { WINDOW_ICON_PNG };
+    let cached = slot.get_or_init(|| {
+        let img = image::load_from_memory(bytes).ok()?.to_rgba8();
         let (w, h) = img.dimensions();
         Some((img.into_raw(), w, h))
     });
@@ -546,7 +550,7 @@ impl Views {
             .with_theme(Some(if theme_colors.dark { Theme::Dark } else { Theme::Light }))
             .with_background_color(bg_rgba);
         wb = platform::configure_window_builder(wb);
-        if let Some(icon) = window_icon() {
+        if let Some(icon) = window_icon(is_private) {
             wb = wb.with_window_icon(Some(icon));
         }
         let window = wb.build(target).map_err(ViewError::Window)?;
@@ -1131,11 +1135,6 @@ impl Views {
             }
             platform::set_background(&t.view, true, can_suspend);
         }
-    }
-
-    /// Whether the view of a tab is out of sight already.
-    pub fn is_put_away(&self, id: TabId) -> bool {
-        self.tabs.get(&id).is_some_and(|t| !t.shown.get())
     }
 
     /// Stop drawing while the window is minimized, and go on when it is back. The views keep their
@@ -2052,6 +2051,7 @@ mod tests {
 
     #[test]
     fn window_icon_decodes_cleanly() {
-        assert!(window_icon().is_some());
+        assert!(window_icon(false).is_some());
+        assert!(window_icon(true).is_some());
     }
 }

@@ -4,7 +4,7 @@
 # nothing, so this script looks first, and says what to install.
 set -eu
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-PROGRAM="${HERE}/usr/bin/gunwale"
+PROGRAM="${HERE}/usr/bin/vireo"
 export PATH="${HERE}/usr/bin${PATH:+:${PATH}}"
 export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 

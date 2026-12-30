@@ -762,19 +762,21 @@ svg.icon {
   stroke-linejoin: round;
 }
 
-/* Pure vector ship outline mark for internal UI (inherits exact theme color via CSS mask) */
+/* Vireo logo for internal UI: the bird tile used by the app icon. */
 .ship-mark {
   display: inline-block;
   flex: none;
-  background-color: currentColor;
-  -webkit-mask: url("/assets/ship-mark.svg") center / contain no-repeat;
-  mask: url("/assets/ship-mark.svg") center / contain no-repeat;
+  background: url("/assets/vireo-logo.png") center / contain no-repeat;
 }
 
-/* Up to 24px the full drawing turns into a smudge: same ship, no inner lines. */
 .ship-mark.small {
-  -webkit-mask-image: url("/assets/ship-mark-small.svg");
-  mask-image: url("/assets/ship-mark-small.svg");
+  background-image: url("/assets/vireo-logo-small.png");
+}
+
+/* Private windows use the opposite logo: a light tile with a dark bird. */
+:root[data-private] .ship-mark,
+:root[data-private] .wordmark-logo {
+  filter: invert(1);
 }
 
 /* ---------- Shared Custom Form Controls ---------- */

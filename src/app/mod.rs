@@ -18,6 +18,7 @@
 //! * `timemachine.rs` — snapshots of pages and sessions;
 //! * `windows.rs` — what several normal windows have in common.
 
+mod extensions;
 mod lists;
 mod overlay;
 mod pages;
@@ -94,6 +95,7 @@ use crate::webapps::WebApp;
 use crate::webview::{Layout, Owner, SidebarSide, TabPrivacyOptions, ViewError, ViewId, ViewKind, Views};
 use crate::zoom;
 
+pub use extensions::ExtensionEvent;
 use overlay::{FindState, OverlayState};
 use timemachine::Machine;
 pub use timemachine::MachineEvent;
@@ -272,7 +274,7 @@ pub enum DownloadNotice {
     },
 }
 
-/// Last navigation failure stored for a tab displaying `gunwale://error`.
+/// Last navigation failure stored for a tab displaying `vireo://error`.
 #[derive(Debug, Clone)]
 pub(super) struct TabErrorInfo {
     pub url: String,
@@ -397,6 +399,11 @@ pub enum UserEvent {
         window: WindowId,
         manual: bool,
         outcome: UpdateOutcome,
+    },
+    /// The engine answered a browser-extension action.
+    Extensions {
+        window: WindowId,
+        event: ExtensionEvent,
     },
     /// Progress of the update that is being downloaded and checked.
     UpdateStep {
@@ -552,7 +559,7 @@ pub struct Browser {
     /// The address of the warning that a tab got here. Its page says which one is meant, and anybody can write an
     /// address for that page.
     https_warnings: HashMap<TabId, String>,
-    /// Per-tab native error page state (`gunwale://error`); cleaned on close or navigation.
+    /// Per-tab native error page state (`vireo://error`); cleaned on close or navigation.
     tab_errors: HashMap<TabId, TabErrorInfo>,
     /// Addresses with a user name or a password in them, which only the engine gets.
     login_addresses: HashMap<TabId, String>,
@@ -615,6 +622,7 @@ pub struct Browser {
     theme_watch: Option<platform::ThemeWatch>,
     /// The narrow sidebar, which opens while the pointer is on it.
     drawer: Drawer,
+    sidebar_slide: Option<crate::drawer::ToggleSlide>,
     /// What the pages of tabs in the background look like, while the cards show it.
     pub(super) cards: pictures::Cards,
     /// What their processes take, while a person looks at a card.
@@ -925,7 +933,7 @@ impl Browser {
             config.new_tab_url()
         };
         let layout = Layout {
-            chrome_height: look.chrome_height_for(is_new_tab(&first_url)),
+            chrome_height: look.chrome_height_for(is_new_tab(&first_url), !is_private && app.is_none()),
             sidebar_side: sidebar_side_for(look.layout),
             sidebar_width: look.sidebar_width_px(),
             drawer: 0,
@@ -1136,6 +1144,7 @@ impl Browser {
             power_watch: None,
             theme_watch: None,
             drawer: Drawer::default(),
+            sidebar_slide: None,
             cards: pictures::Cards::default(),
             measured: memory::Measured::default(),
             next_power_check: now + POWER_CHECK_INTERVAL,
@@ -1415,8 +1424,13 @@ impl Browser {
         platform::raise_window(&self.views.window, activation);
     }
 
+    /// Whether the window sits on the virtual desktop in front (always true off Windows).
+    pub fn is_on_current_desktop(&self) -> bool {
+        platform::on_current_desktop(&self.views.window)
+    }
+
     /// Restore saved tabs as *sleeping* (no web view, almost no memory) and return
-    /// the one to load. It is `gunwale://welcome` on first launch.
+    /// the one to load. It is `vireo://welcome` on first launch.
     fn restore_session(&mut self, mut session: Session) -> Option<TabId> {
         let now = Instant::now();
         if !self.is_private() && !self.config.onboarding_completed {
@@ -1455,9 +1469,9 @@ impl Browser {
         let expanded = self.tabs.active().is_some_and(|t| is_new_tab(&t.url));
         let look = self.look();
         Layout {
-            chrome_height: look.chrome_height_for(expanded),
+            chrome_height: look.chrome_height_for(expanded, self.is_normal()),
             sidebar_side: sidebar_side_for(look.layout),
-            sidebar_width: look.sidebar_width_px(),
+            sidebar_width: if self.sidebar_slide.is_some() { 48 } else { look.sidebar_width_px() },
             drawer: self.drawer_px(Instant::now()),
             fullscreen: self.full_screen.is_on(),
             alone: self.full_screen.page().is_some(),
@@ -1468,6 +1482,10 @@ impl Browser {
 
     /// How much the narrow sidebar is open now, in physical pixels.
     fn drawer_px(&self, now: Instant) -> u32 {
+        if let Some(slide) = self.sidebar_slide {
+            let extra = self.look().sidebar_width.clamp(160, 360) - 48;
+            return (f64::from(extra) * self.views.window.scale_factor() * slide.at(now)).round() as u32;
+        }
         let whole = f64::from(self.look().sidebar_peek_px()) * self.views.window.scale_factor();
         (whole * self.drawer.at(now)).round() as u32
     }
@@ -1962,16 +1980,24 @@ impl Browser {
 
     /// Take the view of a tab off the screen, for good when the tab was closed.
     fn put_away(&mut self, id: TabId) {
-        let Some(tab) = self.tabs.get(id) else {
+        if self.tabs.get(id).is_none() {
             self.views.close_tab_view(id);
             return;
-        };
+        }
         if self.tabs.active_id() == Some(id) || self.tabs.is_in_split(id) {
             return;
         }
         // Suspend finished, non-audio web tabs when hidden; keep loading tabs running until done.
-        let can_suspend = !tab.playing_audio && !tab.loading && !is_new_tab(&tab.url);
+        let can_suspend = self.may_suspend(id, Instant::now());
+        if can_suspend && let Some(t) = self.tabs.get_mut(id) {
+            t.sound_stopped_at = None;
+        }
         self.views.set_tab_visible(id, false, can_suspend);
+    }
+
+    /// Whether the view of a hidden tab may be suspended (see [`tabs::Tab::may_suspend`]).
+    fn may_suspend(&self, id: TabId, now: Instant) -> bool {
+        self.tabs.get(id).is_some_and(|t| !is_new_tab(&t.url) && t.may_suspend(now))
     }
 
     /// The active tab is on screen: the ones it replaced can go.
@@ -2043,9 +2069,7 @@ impl Browser {
         if let Some(old) = old_split {
             for tid in [old.primary, old.secondary] {
                 if tid != primary && tid != secondary && self.tabs.active_id() != Some(tid) {
-                    let can_suspend =
-                        self.tabs.get(tid).is_some_and(|t| !t.playing_audio && !t.loading && !is_new_tab(&t.url));
-                    self.views.set_tab_visible(tid, false, can_suspend);
+                    self.put_away(tid);
                 }
             }
         }
@@ -2068,9 +2092,7 @@ impl Browser {
             let active = self.tabs.active_id();
             for tid in [sv.primary, sv.secondary] {
                 if Some(tid) != active {
-                    let can_suspend =
-                        self.tabs.get(tid).is_some_and(|t| !t.playing_audio && !t.loading && !is_new_tab(&t.url));
-                    self.views.set_tab_visible(tid, false, can_suspend);
+                    self.put_away(tid);
                 }
             }
         }
@@ -2200,9 +2222,7 @@ impl Browser {
                 let active = self.tabs.active_id();
                 for tid in [sv.primary, sv.secondary] {
                     if tid != id && Some(tid) != active {
-                        let can_suspend =
-                            self.tabs.get(tid).is_some_and(|t| !t.playing_audio && !t.loading && !is_new_tab(&t.url));
-                        self.views.set_tab_visible(tid, false, can_suspend);
+                        self.put_away(tid);
                     }
                 }
                 self.relayout();
@@ -2965,6 +2985,7 @@ impl Browser {
                 }
             }
             UserEvent::UpdateChecked { manual, outcome, .. } => self.on_update_checked(manual, outcome),
+            UserEvent::Extensions { event, .. } => self.on_extension_event(event),
             UserEvent::UpdateStep { step, .. } => self.on_update_step(step),
             UserEvent::MigrationLoaded { tab, cap, payload, .. } => {
                 self.on_migration_loaded(tab, cap, *payload);
@@ -3089,7 +3110,11 @@ impl Browser {
         if self.replaced_loads.remove(&tab) && finished {
             return;
         }
-        let display = protocol::to_display_url(&navigation::without_credentials(url));
+        let reported = protocol::to_display_url(&navigation::without_credentials(url));
+        let display = match self.tabs.get(tab) {
+            Some(t) => navigation::keep_view_source(&t.url, reported),
+            None => reported,
+        };
         let is_error_page =
             protocol::page_of(&display) == Some(InternalPage::Error) && self.tab_errors.contains_key(&tab);
         // The view with the failed load is gone, but its last events can still arrive (with the
@@ -3137,6 +3162,7 @@ impl Browser {
         if !finished {
             if let Some(t) = self.tabs.get_mut(tab) {
                 t.playing_audio = false;
+                t.sound_stopped_at = None;
                 t.typed = false;
                 t.stays_awake_until = None;
             }
@@ -3203,9 +3229,10 @@ impl Browser {
             if self.tabs.active_id() != Some(tab)
                 && !self.tabs.is_in_split(tab)
                 && !self.leaving.is_warm(tab)
-                && self.tabs.get(tab).is_some_and(|t| !t.playing_audio && !is_new_tab(&t.url))
+                && self.tabs.get(tab).is_some_and(|t| !is_new_tab(&t.url))
             {
-                self.views.set_tab_visible(tab, false, true);
+                let can_suspend = self.may_suspend(tab, Instant::now());
+                self.views.set_tab_visible(tab, false, can_suspend);
             }
         }
         self.mark_changed();
@@ -3239,14 +3266,19 @@ impl Browser {
         }
         match signal {
             TabSignal::PlayingAudio(playing) => {
+                let now = Instant::now();
                 if let Some(t) = self.tabs.get_mut(id) {
                     t.playing_audio = playing;
+                    if playing {
+                        t.sound_stopped_at = None;
+                    } else if t.state == TabState::Background {
+                        // It goes once it stayed quiet for a while: a playlist is silent while
+                        // the next track starts.
+                        t.sound_stopped_at = Some(now);
+                        t.stays_awake_until = Some(now + ASK_AGAIN_AFTER);
+                    }
                 }
                 self.chrome_dirty = true;
-                if !playing && self.views.is_put_away(id) {
-                    // Its sound was the only reason to let it work on.
-                    self.put_away(id);
-                }
             }
             TabSignal::FullScreen(on) => self.on_page_full_screen(id, on),
             TabSignal::AddressChanged => {
@@ -3395,7 +3427,7 @@ impl Browser {
             maybe_shrink_map(&mut self.recent_download_tabs);
         }
         // If an active HTTPS-Only upgrade already transitioned this tab to the
-        // HTTPS warning interstitial, do not overwrite it with `gunwale://error`.
+        // HTTPS warning interstitial, do not overwrite it with `vireo://error`.
         if self.tabs.get(id).is_some_and(|t| protocol::page_of(&t.url) == Some(InternalPage::HttpsWarning)) {
             return;
         }
@@ -3489,7 +3521,7 @@ impl Browser {
             },
         );
         self.clear_block_counts(id);
-        // Keep the failing URL visible in the omnibox while loading `gunwale://error` internally.
+        // Keep the failing URL visible in the omnibox while loading `vireo://error` internally.
         self.tabs.set_url(id, &url);
         self.tabs.set_loading(id, false);
         if self.full_screen.page() == Some(id) {
@@ -4441,6 +4473,36 @@ impl Browser {
                     self.save_userscripts(id, cap, rules);
                 }
             }
+            IpcMessage::GetExtensions => {
+                if let Some(id) = source_tab {
+                    self.refresh_extensions(id, cap);
+                }
+            }
+            IpcMessage::AddExtension => {
+                if let Some(id) = source_tab {
+                    self.add_extension(id, cap);
+                }
+            }
+            IpcMessage::SetExtensionEnabled { id: ext_id, enabled } => {
+                if let Some(id) = source_tab {
+                    self.set_extension_enabled(id, cap, ext_id, enabled);
+                }
+            }
+            IpcMessage::RemoveExtension { id: ext_id } => {
+                if let Some(id) = source_tab {
+                    self.remove_extension(id, cap, ext_id);
+                }
+            }
+            IpcMessage::ReloadExtension { id: ext_id } => {
+                if let Some(id) = source_tab {
+                    self.reload_extension(id, cap, ext_id);
+                }
+            }
+            IpcMessage::OpenExtensionPage { id: ext_id, page } => {
+                if let Some(id) = source_tab {
+                    self.open_extension_page(id, cap, ext_id, page);
+                }
+            }
             IpcMessage::CheckForUpdates => self.start_update_check(true),
             IpcMessage::SetMemorySaver { enabled } => {
                 if self.config.performance.memory_saver != enabled {
@@ -4623,7 +4685,7 @@ impl Browser {
     }
 
     // ------------------------------------------------------------------
-    // Native Gunwale Context Menus (reuses the single overlay WebView)
+    // Native Vireo Context Menus (reuses the single overlay WebView)
     // ------------------------------------------------------------------
 
     fn workspaces_row(&self) -> serde_json::Value {
@@ -5633,6 +5695,10 @@ impl Browser {
         if next.appearance.follows_system() && !self.config.appearance.follows_system() {
             self.system_dark = platform::system_prefers_dark();
         }
+        let toggle = next.appearance.layout == self.config.appearance.layout
+            && next.appearance.layout.is_sidebar()
+            && next.appearance.sidebar_collapsed != self.config.appearance.sidebar_collapsed
+            && !self.full_screen.is_on() && self.app.is_none();
         let relayout = next.appearance.chrome_height() != self.config.appearance.chrome_height()
             || next.appearance.layout != self.config.appearance.layout
             || next.appearance.sidebar_width_px() != self.config.appearance.sidebar_width_px()
@@ -5735,6 +5801,22 @@ impl Browser {
             self.views.engine().refresh_filters();
         }
         if relayout {
+            let previous = self.sidebar_slide.take();
+            #[cfg(windows)]
+            if toggle && !self.energy_saver_active() && platform::client_animations_enabled() {
+                let a = &self.config.appearance;
+                self.sidebar_slide = crate::drawer::ToggleSlide::new(
+                    previous, !a.sidebar_collapsed, a.motion, Instant::now(),
+                );
+                if let Some(slide) = self.sidebar_slide {
+                    let (proxy, window) = (self.proxy.clone(), self.views.window_id());
+                    platform::each_frame(&self.views.window, slide.duration, move || {
+                        proxy.send_event(UserEvent::DrawerMoves { window }).is_ok()
+                    });
+                }
+            }
+            #[cfg(not(windows))]
+            let _ = (toggle, previous);
             self.hide_overlay();
             self.relayout();
         }
@@ -5767,6 +5849,14 @@ impl Browser {
             });
         };
 
+        if let Some(slide) = self.sidebar_slide {
+            if now >= slide.end() {
+                self.sidebar_slide = None;
+                self.relayout();
+            } else {
+                push_deadline(slide.end());
+            }
+        }
         if !platform::POWER_EVENTS && self.power_watch.is_some() && self.power_status.has_battery {
             if now >= self.next_power_check {
                 self.refresh_power_status();
@@ -5838,6 +5928,34 @@ impl Browser {
             self.put_away(id);
         }
         if let Some(at) = next {
+            push_deadline(at);
+        }
+
+        // A hidden tab whose sound stopped goes to rest once it stayed quiet for a while.
+        let mut quiet_at = None;
+        let mut due = Vec::new();
+        for tab in self.tabs.tabs() {
+            if tab.state != TabState::Background
+                || tab.playing_audio
+                || self.tabs.is_in_split(tab.id)
+                || !self.views.has_view(tab.id)
+            {
+                continue;
+            }
+            let Some(at) = tab.sound_stopped_at.map(|at| at + tabs::QUIET_FOR) else { continue };
+            if now >= at {
+                due.push(tab.id);
+            } else {
+                quiet_at = Some(quiet_at.map_or(at, |cur: Instant| cur.min(at)));
+            }
+        }
+        for id in due {
+            if let Some(t) = self.tabs.get_mut(id) {
+                t.sound_stopped_at = None;
+            }
+            self.put_away(id);
+        }
+        if let Some(at) = quiet_at {
             push_deadline(at);
         }
 

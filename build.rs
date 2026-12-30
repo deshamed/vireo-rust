@@ -1,11 +1,11 @@
 //! Build script for embedding the Windows application icon and `VS_VERSION_INFO`
-//! metadata into the `gunwale` binary.
+//! metadata into the `vireo` binary.
 //!
 //! Designed to work cleanly across Windows, Linux, macOS, and cross-compile
 //! targets without requiring external crates or failing when `rc.exe` is absent.
 
 fn main() {
-    println!("cargo:rerun-if-changed=assets/icons/gunwale.ico");
+    println!("cargo:rerun-if-changed=assets/icons/vireo.ico");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
 
@@ -15,7 +15,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         // The libraries that Windows loads before `main` come from System32 only, not from the folder of the
         // program (LOAD_LIBRARY_SEARCH_SYSTEM32). `platform::search_only_the_system` does it for the others.
-        println!("cargo:rustc-link-arg-bin=gunwale=/DEPENDENTLOADFLAG:0x800");
+        println!("cargo:rustc-link-arg-bin=vireo=/DEPENDENTLOADFLAG:0x800");
     }
 
     #[cfg(windows)]
@@ -228,8 +228,6 @@ mod asset_minify {
     /// Pictures that the top bar draws itself. The engine opens a hidden page for each SVG file
     /// that an `<img>` or a CSS mask loads, about 0.5 MB each for as long as it is shown.
     const MARKS: &[(&str, &str)] = &[
-        ("ship-mark", "assets/icons/ship-mark.svg"),
-        ("ship-mark-small", "assets/icons/ship-mark-small.svg"),
         ("ql-wikipedia", "assets/icons/quicklinks/wikipedia.svg"),
         ("ql-github", "assets/icons/quicklinks/github.svg"),
         ("ql-youtube", "assets/icons/quicklinks/youtube.svg"),
@@ -295,7 +293,7 @@ mod windows_rc {
             Err(_) => return,
         };
 
-        let icon_path = manifest_dir.join("assets").join("icons").join("gunwale.ico");
+        let icon_path = manifest_dir.join("assets").join("icons").join("vireo.ico");
         if !icon_path.is_file() {
             println!(
                 "cargo:warning=Windows icon not found at {}; skipping resource embedding",
@@ -311,10 +309,10 @@ mod windows_rc {
             return;
         };
 
-        let rc_path = out_dir.join("gunwale.rc");
-        let res_path = out_dir.join("gunwale.res");
+        let rc_path = out_dir.join("vireo.rc");
+        let res_path = out_dir.join("vireo.res");
 
-        let manifest = manifest_dir.join("packaging").join("windows").join("gunwale.manifest");
+        let manifest = manifest_dir.join("packaging").join("windows").join("vireo.manifest");
         println!("cargo:rerun-if-changed={}", manifest.display());
         let rc_contents = generate_rc(&icon_path, &manifest);
         if let Err(err) = fs::write(&rc_path, rc_contents) {
@@ -331,7 +329,7 @@ mod windows_rc {
 
         match status {
             Ok(s) if s.success() && res_path.is_file() => {
-                println!("cargo:rustc-link-arg-bin=gunwale={}", res_path.display());
+                println!("cargo:rustc-link-arg-bin=vireo={}", res_path.display());
             }
             Ok(s) => {
                 println!(
@@ -376,13 +374,13 @@ mod windows_rc {
                 "    BEGIN\r\n",
                 "        BLOCK \"040904b0\"\r\n",
                 "        BEGIN\r\n",
-                "            VALUE \"CompanyName\", \"Gunwale Project\"\r\n",
-                "            VALUE \"FileDescription\", \"Gunwale\"\r\n",
+                "            VALUE \"CompanyName\", \"Vireo Project\"\r\n",
+                "            VALUE \"FileDescription\", \"Vireo\"\r\n",
                 "            VALUE \"FileVersion\", \"{version}\"\r\n",
-                "            VALUE \"InternalName\", \"gunwale\"\r\n",
-                "            VALUE \"LegalCopyright\", \"Copyright (c) 2026 The Gunwale Contributors\"\r\n",
-                "            VALUE \"OriginalFilename\", \"gunwale.exe\"\r\n",
-                "            VALUE \"ProductName\", \"Gunwale\"\r\n",
+                "            VALUE \"InternalName\", \"vireo\"\r\n",
+                "            VALUE \"LegalCopyright\", \"Copyright (c) 2026 The Vireo Contributors\"\r\n",
+                "            VALUE \"OriginalFilename\", \"vireo.exe\"\r\n",
+                "            VALUE \"ProductName\", \"Vireo\"\r\n",
                 "            VALUE \"ProductVersion\", \"{version}\"\r\n",
                 "        END\r\n",
                 "    END\r\n",

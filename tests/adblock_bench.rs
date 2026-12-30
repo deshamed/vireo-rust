@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use gunwale::adblock::{AdBlocker, ContentFilter, ResourceType, RuleEngine};
+use vireo::adblock::{AdBlocker, ContentFilter, ResourceType, RuleEngine};
 
 #[test]
 #[ignore]

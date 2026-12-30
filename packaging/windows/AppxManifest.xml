@@ -11,13 +11,13 @@
   IgnorableNamespaces="uap uap3 uap5 uap10 rescap">
 
   <Identity
-    Name="AbstraktAgencia.Gunwale"
+    Name="AbstraktAgencia.Vireo"
     Publisher="CN=306DA842-4463-4E3F-B513-76E8239B2EFC"
     Version="1.0.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Gunwale</DisplayName>
+    <DisplayName>Vireo</DisplayName>
     <PublisherDisplayName>Abstrakt Agencia</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -38,9 +38,9 @@
   </Capabilities>
 
   <Applications>
-    <Application Id="App" Executable="gunwale.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="vireo.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Gunwale"
+        DisplayName="Vireo"
         Description="A lightweight, minimalist desktop web browser."
         BackgroundColor="#154D93"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -79,10 +79,10 @@
         <!-- "Start with Windows" in Settings: src/platform/package.rs. -->
         <uap5:Extension
           Category="windows.startupTask"
-          Executable="gunwale.exe"
+          Executable="vireo.exe"
           EntryPoint="Windows.FullTrustApplication"
           uap10:Parameters="--autostart">
-          <uap5:StartupTask TaskId="StartWithWindows" Enabled="false" DisplayName="Gunwale" />
+          <uap5:StartupTask TaskId="StartWithWindows" Enabled="false" DisplayName="Vireo" />
         </uap5:Extension>
       </Extensions>
     </Application>

@@ -197,6 +197,14 @@ impl Shortcut {
     }
 }
 
+/// Which page of a browser extension to open in a tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExtensionPage {
+    Popup,
+    Options,
+}
+
 /// Actions from the tab context menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -743,6 +751,28 @@ pub enum IpcMessage {
     SaveUserscripts {
         rules: Vec<UserScriptRule>,
     },
+    /// List the browser extensions loaded in the normal profile (Settings only).
+    GetExtensions,
+    /// Pick an unpacked extension folder with the native folder picker and load it.
+    AddExtension,
+    /// Turn a loaded extension on or off.
+    SetExtensionEnabled {
+        id: String,
+        enabled: bool,
+    },
+    /// Unload an extension from the normal profile.
+    RemoveExtension {
+        id: String,
+    },
+    /// Reload an extension from its folder, picking up manifest changes.
+    ReloadExtension {
+        id: String,
+    },
+    /// Open the popup or options page of an extension in a tab.
+    OpenExtensionPage {
+        id: String,
+        page: ExtensionPage,
+    },
     /// Trigger an on-demand lightweight GitHub Releases update check.
     CheckForUpdates,
     /// Toggle Memory Saver directly from the About page.
@@ -973,6 +1003,7 @@ impl IpcMessage {
                 | Self::GetStats { .. }
                 | Self::GetPowerStatus
                 | Self::GetUserscripts
+                | Self::GetExtensions
                 | Self::GetHistory { .. }
                 | Self::GetBookmarks { .. }
                 | Self::GetBookmarkFolders
@@ -1017,6 +1048,11 @@ impl IpcMessage {
             | Self::ImportFromBrowser { .. }
             | Self::UndoImportBatch { .. }
             | Self::SaveUserscripts { .. }
+            | Self::AddExtension
+            | Self::SetExtensionEnabled { .. }
+            | Self::RemoveExtension { .. }
+            | Self::ReloadExtension { .. }
+            | Self::OpenExtensionPage { .. }
             | Self::SaveQuickLinks { .. }
             | Self::SaveNotes { .. }
             | Self::SetNewTabWallpaper { .. }
@@ -1145,6 +1181,7 @@ impl IpcMessage {
             | Self::GetBookmarkFolders
             | Self::GetDownloads
             | Self::GetUserscripts
+            | Self::GetExtensions
             | Self::GetLatestImportBatch
             | Self::DetectBrowsers
             | Self::PreviewBrowser { .. }
@@ -1391,6 +1428,12 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::ResetAppearance
                 | M::GetUserscripts
                 | M::SaveUserscripts { .. }
+                | M::GetExtensions
+                | M::AddExtension
+                | M::SetExtensionEnabled { .. }
+                | M::RemoveExtension { .. }
+                | M::ReloadExtension { .. }
+                | M::OpenExtensionPage { .. }
                 | M::UpdateAdblockLists
                 | M::OpenDefaultApps
                 | M::CheckForUpdates
@@ -2231,5 +2274,45 @@ mod tests {
             authorize(Capability::Chrome, r#"{"cmd":"toolbarContextMenu","x":12,"y":34}"#, None),
             Ok(IpcMessage::ToolbarContextMenu { button: None, bookmark: None, x: 12.0, y: 34.0 })
         );
+    }
+
+    #[test]
+    fn extensions_are_settings_only_and_read_only_in_private() {
+        let id = "a".repeat(32);
+        let listing = r#"{"cmd":"getExtensions"}"#;
+        let add = r#"{"cmd":"addExtension"}"#;
+        let toggle = format!(r#"{{"cmd":"setExtensionEnabled","id":"{id}","enabled":false}}"#);
+        let remove = format!(r#"{{"cmd":"removeExtension","id":"{id}"}}"#);
+        let reload = format!(r#"{{"cmd":"reloadExtension","id":"{id}"}}"#);
+        let open = format!(r#"{{"cmd":"openExtensionPage","id":"{id}","page":"options"}}"#);
+        let all = [listing, add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str()];
+        for body in all {
+            assert!(authorize(Capability::Settings, body, None).is_ok(), "{body}");
+            for denied in [
+                Capability::Chrome,
+                Capability::Overlay,
+                Capability::Web,
+                Capability::History,
+                Capability::Downloads,
+                Capability::About,
+                Capability::Welcome,
+                Capability::Passwords,
+            ] {
+                assert_eq!(authorize(denied, body, Some("t")), Err(Denied::NotAllowed), "{denied:?}: {body}");
+            }
+        }
+        let list = authorize(Capability::Settings, &listing, None).unwrap();
+        assert!(!list.is_action() && list.allowed_in_private(), "listing is read-only");
+        for body in [add, toggle.as_str(), remove.as_str(), reload.as_str(), open.as_str()] {
+            let msg = authorize(Capability::Settings, body, None).unwrap();
+            assert!(msg.is_action() && !msg.allowed_in_private(), "{body}");
+        }
+        // Only the two named pages exist, and ids are plain strings validated again by Rust.
+        assert_eq!(
+            authorize(Capability::Settings, &open, None),
+            Ok(IpcMessage::OpenExtensionPage { id: id.clone(), page: ExtensionPage::Options })
+        );
+        assert!(authorize(Capability::Settings, &open.replace("options", "popup"), None).is_ok());
+        assert_eq!(authorize(Capability::Settings, &open.replace("options", "shell"), None), Err(Denied::Malformed));
     }
 }

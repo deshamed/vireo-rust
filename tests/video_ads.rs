@@ -2,8 +2,8 @@
 //! engine.
 #![cfg(target_os = "linux")]
 
-use gunwale::adblock::AdBlockConfig;
-use gunwale::video_ads::{change, script};
+use vireo::adblock::AdBlockConfig;
+use vireo::video_ads::{change, script};
 use javascriptcore::{Context, ContextExt, ExceptionExt};
 
 const MARK: u64 = 0xab;

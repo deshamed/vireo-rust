@@ -83,7 +83,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAR, APPBARDATA, FOS_FORCEFILESYSTEM,
     FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
-    SHAppBarMessage, SHCreateItemFromParsingName, SHCreateMemStream, SIGDN_FILESYSPATH, ShellExecuteW,
+    IVirtualDesktopManager, SHAppBarMessage, SHCreateItemFromParsingName, SHCreateMemStream, SIGDN_FILESYSPATH,
+    ShellExecuteW, VirtualDesktopManager,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, CallWindowProcW, DefWindowProcW, EnumWindows, GA_ROOT, GWL_STYLE, GWLP_WNDPROC,
@@ -190,7 +191,7 @@ msEdgeCollections,msEdgeSidebarV2,msEdgeDiscover,OptimizationHints,MediaRouter,D
 InterestFeedContentSuggestions,AutofillServerCommunication,HeavyAdIntervention{smart_screen} \
 --disable-background-networking --component-updater=initial-delay=31536000,disable-pings --disable-sync --no-pings \
 --disable-breakpad --disable-crash-reporter --disable-domain-reliability \
---no-first-run --disable-default-apps --disable-extensions \
+--no-first-run --disable-default-apps \
 --disable-speech-api --disable-auto-reload";
 
 /// The switches for a profile. The first of them, `--process-per-site`, puts the tabs of a site in one
@@ -217,6 +218,16 @@ fn browser_args(switches: EngineSwitches) -> String {
     args
 }
 
+/// A private window has its own incognito profile: it runs no extension, while
+/// normal windows share one profile whose views all receive the same arguments.
+fn browser_args_for(switches: EngineSwitches, is_private: bool) -> String {
+    let mut args = browser_args(switches);
+    if is_private {
+        args.push_str(" --disable-extensions");
+    }
+    args
+}
+
 pub struct WebViewHost;
 
 impl WebViewHost {
@@ -230,6 +241,16 @@ impl WebViewHost {
 }
 
 pub fn prepare_environment(_hardware_acceleration: bool, _data_dir: &Path) {}
+
+pub fn client_animations_enabled() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+    let mut enabled = BOOL::default();
+    // SAFETY: this query writes one BOOL to a live output pointer.
+    let result = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut enabled).cast()), Default::default())
+    };
+    result.is_ok() && enabled.as_bool()
+}
 
 /// The portable program runs from the downloads folder, where any site can leave a `uxtheme.dll`: Windows
 /// looks there first. The libraries that Windows loads before `main` have a flag of the linker for the same
@@ -393,6 +414,16 @@ pub fn activation_token() -> Option<String> {
 pub fn raise_window(window: &Window, _activation: Option<&str>) {
     window.set_minimized(false);
     window.set_focus();
+}
+
+/// Focusing a window on another virtual desktop makes Windows switch to that desktop.
+pub fn on_current_desktop(window: &Window) -> bool {
+    // SAFETY: COM is initialized on the main UI thread by tao/wry, and the HWND is our live window.
+    let here = unsafe {
+        CoCreateInstance::<_, IVirtualDesktopManager>(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER)
+            .and_then(|desktops| desktops.IsWindowOnCurrentVirtualDesktop(HWND(window.hwnd() as _)))
+    };
+    here.map_or(true, |here| here.as_bool())
 }
 
 /// Prepare the window builder for a native frameless frame while keeping
@@ -1050,8 +1081,10 @@ pub fn configure_builder(builder: WebViewBuilder<'_>, options: EngineOptions) ->
     // startup (never by runtime-toggleable prefs or `is_chrome`).
     builder
         .with_https_scheme(true)
-        .with_additional_browser_args(browser_args(options.switches))
+        .with_additional_browser_args(browser_args_for(options.switches, options.is_private))
         .with_incognito(options.is_private)
+        // Private windows never enable extensions; normal windows and their tabs share the profile option.
+        .with_browser_extensions_enabled(!options.is_private)
         .with_theme(page_theme(options.dark_pages))
         // The slim bar over the page, as in Edge on Windows 11, instead of a white 17 px column.
         // An option of WebView2, not a switch; it has to be the same in the whole profile.
@@ -2078,7 +2111,7 @@ fn private_mb(process: u32) -> Option<f32> {
 }
 
 pub struct Engine {
-    chrome: ICoreWebView2,
+    pub(super) chrome: ICoreWebView2,
     window_signal: Rc<RefCell<Option<WindowSignalCb>>>,
     downloads: DownloadHooks,
 }

@@ -1139,48 +1139,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gunwale"
-version = "1.0.0-beta.8"
-dependencies = [
- "adblock",
- "addr",
- "aes-gcm",
- "base64 0.22.1",
- "block2",
- "directories",
- "dispatch2",
- "gtk",
- "image",
- "javascriptcore-rs",
- "libc",
- "miniz_oxide 0.9.1",
- "muda",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-foundation",
- "objc2-quartz-core",
- "objc2-web-kit",
- "percent-encoding",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tao",
- "tempfile",
- "tracing",
- "tracing-subscriber",
- "ureq",
- "url",
- "webkit2gtk",
- "webview2-com",
- "windows",
- "windows-core",
- "windows-sys 0.60.2",
- "wry",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3080,6 +3038,48 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vireo"
+version = "1.0.0-beta.8"
+dependencies = [
+ "adblock",
+ "addr",
+ "aes-gcm",
+ "base64 0.22.1",
+ "block2",
+ "directories",
+ "dispatch2",
+ "gtk",
+ "image",
+ "javascriptcore-rs",
+ "libc",
+ "miniz_oxide 0.9.1",
+ "muda",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-web-kit",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tao",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+ "url",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
+ "windows-core",
+ "windows-sys 0.60.2",
+ "wry",
+]
 
 [[package]]
 name = "walkdir"

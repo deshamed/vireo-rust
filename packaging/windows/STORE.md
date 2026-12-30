@@ -19,7 +19,7 @@ To try it, turn on Developer Mode in Windows, run the `Add-AppxPackage -Register
 - Windows offers the browser in Settings > Default apps, and a link from another program opens in it.
 - "Start with Windows" turns on and off, also from the Task Manager.
 - The Time Machine saves a page, shows it again after a restart, and an export lands in the downloads folder.
-- The profile is in `%LOCALAPPDATA%\Packages\AbstraktAgencia.Gunwale_*\LocalState`.
+- The profile is in `%LOCALAPPDATA%\Packages\AbstraktAgencia.Vireo_*\LocalState`.
 
 The Windows App Certification Kit (part of the SDK) runs the technical checks of the Store beforehand.
 
@@ -27,15 +27,15 @@ The Windows App Certification Kit (part of the SDK) runs the technical checks of
 
 | Field | Value |
 | --- | --- |
-| Package/Identity/Name | `AbstraktAgencia.Gunwale` |
+| Package/Identity/Name | `AbstraktAgencia.Vireo` |
 | Package/Identity/Publisher | `CN=306DA842-4463-4E3F-B513-76E8239B2EFC` |
 | PublisherDisplayName | `Abstrakt Agencia` |
-| Website | `https://gunwale.site` (online, HTTPS) |
-| Privacy policy | `https://gunwale.site/privacy` (online, HTTPS) |
+| Website | `https://vireo.site` (online, HTTPS) |
+| Privacy policy | `https://vireo.site/privacy` (online, HTTPS) |
 
 Partner Center asks why the package needs `runFullTrust`. An answer that fits:
 
-> Gunwale is a classic Win32 desktop web browser written in Rust. It needs runFullTrust to run as a desktop program: it hosts the Microsoft Edge WebView2 Runtime in its own window and saves downloads in the folder that the person chooses.
+> Vireo is a classic Win32 desktop web browser written in Rust. It needs runFullTrust to run as a desktop program: it hosts the Microsoft Edge WebView2 Runtime in its own window and saves downloads in the folder that the person chooses.
 
 The package of `1.0-b7.1` (`1.0.371.0`) was submitted to the Store. To send `1.0-b8` (`1.0.380.0`) after it:
 

@@ -1,6 +1,6 @@
 //! Internal `scheme://` protocol: serves the embedded UI (top bar and internal
 //! pages) straight from the binary, and converts between the URL users see
-//! (`gunwale://settings`) and the URL each engine actually loads.
+//! (`vireo://settings`) and the URL each engine actually loads.
 //!
 //! WebView2 (Windows) exposes custom schemes as `https://<scheme>.<host>/`, so
 //! on Windows the load URL differs from the display URL. Everything else in the
@@ -117,7 +117,7 @@ impl InternalPage {
         Self::ALL.into_iter().find(|p| p.host().eq_ignore_ascii_case(host))
     }
 
-    /// `gunwale://settings` style URL shown to the user.
+    /// `vireo://settings` style URL shown to the user.
     pub fn display_url(self) -> String {
         format!("{PROTOCOL_SCHEME}://{}", self.host())
     }
@@ -155,8 +155,8 @@ const UNKNOWN_HOST_ENDING: &str = ".invalid";
 /// a host that can't be. No page has this name.
 const NO_PAGE: &str = "unknown";
 
-/// An address of ours in either form, as `(host, path-with-query)`: `gunwale://host/path`, and
-/// `https://gunwale.host/path`, which WebView2 loads.
+/// An address of ours in either form, as `(host, path-with-query)`: `vireo://host/path`, and
+/// `https://vireo.host/path`, which WebView2 loads.
 ///
 /// The parser is the one of the standard that the engines follow, so an address means the same here
 /// and there: with tabs in it, `\` for `/`, a port that is the usual one or `%73` for `s`. What points
@@ -193,7 +193,7 @@ fn split_internal(url: &str) -> Option<(String, String)> {
 /// Host serving cached favicons: `<scheme>://favicon/<key>`.
 pub const FAVICON_HOST: &str = "favicon";
 
-/// Host serving embedded static UI images: `<scheme>://assets/ship-mark.svg`.
+/// Host serving embedded static UI images: `<scheme>://assets/vireo-logo.png`.
 pub const ASSETS_HOST: &str = "assets";
 
 /// Host serving the optional local New Tab wallpaper image.
@@ -309,9 +309,10 @@ const HTML: &str = "text/html; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 const JS: &str = "text/javascript; charset=utf-8";
 const SVG: &str = "image/svg+xml";
+const PNG: &str = "image/png";
 
-const SHIP_MARK_SVG: &[u8] = include_bytes!("../assets/icons/ship-mark.svg");
-const SHIP_MARK_SMALL_SVG: &[u8] = include_bytes!("../assets/icons/ship-mark-small.svg");
+const VIREO_LOGO_PNG: &[u8] = include_bytes!("../assets/icons/vireo-logo.png");
+const VIREO_LOGO_SMALL_PNG: &[u8] = include_bytes!("../assets/icons/vireo-logo-small.png");
 const QL_WIKIPEDIA_SVG: &[u8] = include_bytes!("../assets/icons/quicklinks/wikipedia.svg");
 const QL_GITHUB_SVG: &[u8] = include_bytes!("../assets/icons/quicklinks/github.svg");
 const QL_YOUTUBE_SVG: &[u8] = include_bytes!("../assets/icons/quicklinks/youtube.svg");
@@ -319,8 +320,8 @@ const QL_HACKERNEWS_SVG: &[u8] = include_bytes!("../assets/icons/quicklinks/hack
 
 fn static_asset(path: &str) -> Option<(&'static [u8], &'static str, bool)> {
     match path {
-        "/assets/ship-mark.svg" | "/ship-mark.svg" => Some((SHIP_MARK_SVG, SVG, true)),
-        "/assets/ship-mark-small.svg" => Some((SHIP_MARK_SMALL_SVG, SVG, true)),
+        "/assets/vireo-logo.png" | "/vireo-logo.png" => Some((VIREO_LOGO_PNG, PNG, true)),
+        "/assets/vireo-logo-small.png" | "/vireo-logo-small.png" => Some((VIREO_LOGO_SMALL_PNG, PNG, true)),
         "/assets/ql/wikipedia.svg" | "/ql/wikipedia.svg" => Some((QL_WIKIPEDIA_SVG, SVG, true)),
         "/assets/ql/github.svg" | "/ql/github.svg" => Some((QL_GITHUB_SVG, SVG, true)),
         "/assets/ql/youtube.svg" | "/ql/youtube.svg" => Some((QL_YOUTUBE_SVG, SVG, true)),
@@ -520,7 +521,7 @@ pub fn handle(request: &Request<Vec<u8>>, lang: &str) -> Response<Cow<'static, [
             None => respond(None, StatusCode::NOT_FOUND, "text/plain", Cow::Borrowed("")),
         };
     }
-    if (clean_path.starts_with("/assets/") || clean_path.starts_with("/ql/") || clean_path == "/ship-mark.svg")
+    if (clean_path.starts_with("/assets/") || clean_path.starts_with("/ql/"))
         && let Some((bytes, mime, sandbox_csp)) = static_asset(clean_path)
     {
         return respond_immutable_asset(bytes, mime, sandbox_csp);
@@ -759,24 +760,24 @@ mod tests {
             assert!(res.headers()["Content-Security-Policy"].to_str().unwrap().contains("sandbox"));
             assert!(!res.body().is_empty());
         }
-        // Pure vector ship-mark SVG is served immutably with sandboxed CSP.
+        // The Vireo logos are PNG images, served immutably with sandboxed CSP.
         for url in [
-            load_url_for(ASSETS_HOST, "/ship-mark.svg"),
-            load_url_for("chrome", "/assets/ship-mark.svg"),
-            load_url_for("about", "/assets/ship-mark.svg"),
-            load_url_for("settings", "/assets/ship-mark-small.svg"),
-            load_url_for("chrome", "/ship-mark.svg"),
+            load_url_for(ASSETS_HOST, "/vireo-logo.png"),
+            load_url_for("chrome", "/assets/vireo-logo.png"),
+            load_url_for("about", "/assets/vireo-logo.png"),
+            load_url_for("settings", "/assets/vireo-logo-small.png"),
+            load_url_for("chrome", "/assets/vireo-logo-small.png"),
         ] {
             let res = get(&url);
             assert_eq!(res.status(), StatusCode::OK, "{url}");
-            assert_eq!(res.headers()[header::CONTENT_TYPE], SVG);
+            assert_eq!(res.headers()[header::CONTENT_TYPE], PNG);
             assert_eq!(res.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
             assert_eq!(res.headers()["X-Content-Type-Options"], "nosniff");
             assert!(res.headers()["Content-Security-Policy"].to_str().unwrap().contains("sandbox"));
-            assert!(String::from_utf8_lossy(res.body()).contains("<svg"));
+            assert_eq!(&res.body()[..8], b"\x89PNG\r\n\x1a\n");
         }
         assert_eq!(get(&load_url_for(ASSETS_HOST, "/nope.png")).status(), StatusCode::NOT_FOUND);
-        assert!(!loads_in_internal_view(&s("://assets/ship-mark.svg")));
+        assert!(!loads_in_internal_view(&s("://assets/vireo-logo.png")));
         // The New Tab page is drawn by the top bar: nothing to load in a tab.
         assert_eq!(get(&load_url_for("newtab", "/")).status(), StatusCode::NOT_FOUND);
         assert_eq!(get(&load_url_for("nope", "/")).status(), StatusCode::NOT_FOUND);

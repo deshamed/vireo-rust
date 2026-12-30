@@ -6,7 +6,7 @@
 //! which keeps the state machine fully unit-testable.
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,10 @@ pub const CLOSED_STACK_LIMIT: usize = 25;
 
 /// Maximum entries kept in a tab's unified cross-view navigation stack.
 pub const TAB_HISTORY_LIMIT: usize = 100;
+
+/// How long a hidden tab whose sound stopped stays awake: a playlist is silent while the next
+/// track starts, and a suspended view never starts it.
+pub const QUIET_FOR: Duration = Duration::from_secs(30);
 
 /// Longest page title kept (bytes). A page can set a title of megabytes, and every title goes
 /// to the top bar with each update.
@@ -191,6 +195,8 @@ pub struct Tab {
     pub can_go_forward: bool,
     /// The page is playing sound right now (reported by the engine).
     pub playing_audio: bool,
+    /// When the sound stopped, while the tab was in the background. See [`QUIET_FOR`].
+    pub sound_stopped_at: Option<Instant>,
     /// The user muted this tab.
     pub muted: bool,
     /// The person wrote something in the page that is open.
@@ -228,6 +234,14 @@ pub struct Tab {
 impl Tab {
     pub fn is_awake(&self) -> bool {
         self.state != TabState::Sleeping
+    }
+
+    /// Whether the view of a hidden tab may be suspended now: not while it plays or loads, nor
+    /// while its sound just stopped.
+    pub fn may_suspend(&self, now: Instant) -> bool {
+        !self.playing_audio
+            && !self.loading
+            && self.sound_stopped_at.is_none_or(|at| now >= at + QUIET_FOR)
     }
 
     /// Record a navigation from `from` to `to` in the unified stack, clearing
@@ -468,6 +482,7 @@ impl TabManager {
             can_go_back: false,
             can_go_forward: false,
             playing_audio: false,
+            sound_stopped_at: None,
             muted: false,
             scroll: None,
             left_at: None,
@@ -698,6 +713,7 @@ impl TabManager {
                 tab.state = TabState::Sleeping;
                 tab.loading = false;
                 tab.playing_audio = false;
+                tab.sound_stopped_at = None;
                 tab.typed = false;
                 tab.stays_awake_until = None;
                 true
@@ -1498,6 +1514,26 @@ mod tests {
     }
 
     #[test]
+    fn a_tab_stays_awake_for_a_while_after_its_sound_stopped() {
+        let now = Instant::now();
+        let mut m = TabManager::new();
+        let a = open(&mut m, "a", now);
+        let b = open(&mut m, "b", now);
+        m.activate(a, now);
+        let tab = m.get_mut(b).unwrap();
+        // Between two tracks of a playlist a page is silent for a moment.
+        tab.sound_stopped_at = Some(now);
+        assert!(!tab.may_suspend(now + Duration::from_secs(1)));
+        assert!(tab.may_suspend(now + QUIET_FOR));
+        // Playing again, or never quiet: the view may rest as soon as it is hidden.
+        tab.playing_audio = true;
+        tab.sound_stopped_at = None;
+        assert!(!tab.may_suspend(now + QUIET_FOR));
+        tab.playing_audio = false;
+        assert!(tab.may_suspend(now));
+    }
+
+    #[test]
     fn cycling_and_nth() {
         let now = Instant::now();
         let mut m = TabManager::new();
@@ -1517,23 +1553,23 @@ mod tests {
     fn unified_history_home_settings_back_and_forward() {
         let now = Instant::now();
         let mut m = TabManager::new();
-        let id = open(&mut m, "gunwale://newtab", now);
+        let id = open(&mut m, "vireo://newtab", now);
         let t = m.get_mut(id).unwrap();
-        t.push_history("gunwale://newtab", "gunwale://settings");
-        t.url = "gunwale://settings".into();
+        t.push_history("vireo://newtab", "vireo://settings");
+        t.url = "vireo://settings".into();
         t.update_nav_flags(false, false);
         assert!(t.can_go_back);
         assert!(!t.can_go_forward);
 
         let dest = t.pop_back().unwrap();
-        assert_eq!(dest, "gunwale://newtab");
+        assert_eq!(dest, "vireo://newtab");
         t.url = dest;
         t.update_nav_flags(false, false);
         assert!(!t.can_go_back);
         assert!(t.can_go_forward);
 
         let fwd = t.pop_forward().unwrap();
-        assert_eq!(fwd, "gunwale://settings");
+        assert_eq!(fwd, "vireo://settings");
         t.url = fwd;
         t.update_nav_flags(false, false);
         assert!(t.can_go_back);
@@ -1544,18 +1580,18 @@ mod tests {
     fn unified_history_home_site_settings_round_trip() {
         let now = Instant::now();
         let mut m = TabManager::new();
-        let id = open(&mut m, "gunwale://newtab", now);
+        let id = open(&mut m, "vireo://newtab", now);
         let t = m.get_mut(id).unwrap();
-        t.push_history("gunwale://newtab", "https://example.com/");
+        t.push_history("vireo://newtab", "https://example.com/");
         t.url = "https://example.com/".into();
-        t.push_history("https://example.com/", "gunwale://settings");
-        t.url = "gunwale://settings".into();
+        t.push_history("https://example.com/", "vireo://settings");
+        t.url = "vireo://settings".into();
         assert_eq!(t.pop_back().as_deref(), Some("https://example.com/"));
         t.url = "https://example.com/".into();
-        assert_eq!(t.pop_back().as_deref(), Some("gunwale://newtab"));
-        t.url = "gunwale://newtab".into();
+        assert_eq!(t.pop_back().as_deref(), Some("vireo://newtab"));
+        t.url = "vireo://newtab".into();
         assert_eq!(t.pop_back(), None);
-        assert_eq!(t.forward_stack, vec!["gunwale://settings", "https://example.com/"]);
+        assert_eq!(t.forward_stack, vec!["vireo://settings", "https://example.com/"]);
         assert_eq!(t.pop_forward().as_deref(), Some("https://example.com/"));
         t.url = "https://example.com/".into();
         t.push_history("https://example.com/", "https://github.com/");

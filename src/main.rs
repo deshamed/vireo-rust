@@ -9,28 +9,28 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use gunwale::app::{Browser, UserEvent, window_of};
-use gunwale::config::{self, Config, Paths, Session};
-use gunwale::favicons::{self, Fetcher, SharedFavicons};
-use gunwale::launch::{self, Launch, LaunchRequest};
-use gunwale::navigation;
-use gunwale::owner_only;
-use gunwale::private_mode::{self, Ending};
-use gunwale::storage::{self, StorageHandle, StorageThread};
-use gunwale::timemachine::library::Handle as TimeMachine;
-use gunwale::update_install::{self, Helper};
-use gunwale::platform::{self, MenuChoice};
-use gunwale::{autofill, branding, i18n, keys};
+use vireo::app::{Browser, UserEvent, window_of};
+use vireo::config::{self, Config, Paths, Session};
+use vireo::favicons::{self, Fetcher, SharedFavicons};
+use vireo::launch::{self, Launch, LaunchRequest};
+use vireo::navigation;
+use vireo::owner_only;
+use vireo::private_mode::{self, Ending};
+use vireo::storage::{self, StorageHandle, StorageThread};
+use vireo::timemachine::library::Handle as TimeMachine;
+use vireo::update_install::{self, Helper};
+use vireo::platform::{self, MenuChoice};
+use vireo::{autofill, branding, i18n, keys};
 use tao::event::{ElementState, Event, MouseButton, WindowEvent};
-use gunwale::webapps::{WebApp, WebApps};
-use gunwale::webview::ViewError;
+use vireo::webapps::{WebApp, WebApps};
+use vireo::webview::ViewError;
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::window::WindowId;
 
 fn init_logging() {
     use tracing_subscriber::filter::{LevelFilter, Targets};
     use tracing_subscriber::prelude::*;
-    // `RUST_LOG=debug`, or per module: `RUST_LOG=info,gunwale::storage=debug`.
+    // `RUST_LOG=debug`, or per module: `RUST_LOG=info,vireo::storage=debug`.
     let filter = std::env::var("RUST_LOG")
         .ok()
         .and_then(|spec| spec.parse::<Targets>().ok())
@@ -212,7 +212,7 @@ fn open_app(
     true
 }
 
-/// Links go to the open normal window. A window is only created when there is none (or for private ones).
+/// Links go to a normal window on the current desktop. One is created when there is none (or for private ones).
 fn open_request(
     target: &EventLoopWindowTarget<UserEvent>,
     profile: &mut Profile,
@@ -228,8 +228,10 @@ fn open_request(
     }
     let saved_config = |paths: &Paths| config::load_config(&paths.config_file());
     let normal = primary.filter(|id| windows.contains_key(id));
+    let here = |id: &WindowId| windows.get(id).is_some_and(|b| b.is_normal() && b.is_on_current_desktop());
     if !private
-        && let Some(b) = normal.and_then(|id| windows.get_mut(&id))
+        && let Some(id) = normal.into_iter().chain(windows.keys().copied()).find(here)
+        && let Some(b) = windows.get_mut(&id)
     {
         b.open_links(&urls);
         b.raise(activation.as_deref());
@@ -239,6 +241,9 @@ fn open_request(
         let front = windows.get(&normal.unwrap_or(*focused));
         let config = front.map_or_else(|| saved_config(&profile.paths), |b| b.config().clone());
         Browser::new_private(target, profile.proxy.clone(), profile.paths.clone(), &config, &urls)
+    } else if let Some(beside) = normal.and_then(|id| windows.get(&id)) {
+        // The only normal window is on another desktop: open a new one here.
+        profile.window(target, beside.config().clone(), Session::default(), &urls, Some(beside), None)
     } else {
         let beside = any_of_profile(windows);
         let config = beside.map_or_else(|| saved_config(&profile.paths), |b| b.config().clone());
@@ -246,7 +251,8 @@ fn open_request(
     };
     match opened {
         Ok(b) => {
-            if activation.is_some() {
+            // A second window of a running program does not get the keyboard by itself.
+            if activation.is_some() || (!private && normal.is_some()) {
                 b.raise(activation.as_deref());
             }
             let id = b.window_id();
@@ -601,6 +607,7 @@ fn event_window_id(event: &UserEvent) -> Option<WindowId> {
         | UserEvent::DataCleared { window, .. }
         | UserEvent::KeyringAnswered { window, .. }
         | UserEvent::UpdateChecked { window, .. }
+        | UserEvent::Extensions { window, .. }
         | UserEvent::UpdateStep { window, .. }
         | UserEvent::MigrationLoaded { window, .. }
         | UserEvent::MigrationProgress { window, .. }

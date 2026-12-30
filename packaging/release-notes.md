@@ -1,15 +1,15 @@
-# Gunwale 1.0-b8 — Keel (Open Sea)
+# Vireo 1.0-b8 — Keel (Open Sea)
 
-**Gunwale 1.0-b8** can be shaped to your taste, from the keyboard shortcuts to the New Tab page. On Windows it installs and uninstalls without asking for administrator rights. It also corrects more than a hundred defects, some of them important: read *Fixes* below.
+**Vireo 1.0-b8** can be shaped to your taste, from the keyboard shortcuts to the New Tab page. On Windows it installs and uninstalls without asking for administrator rights. It also corrects more than a hundred defects, some of them important: read *Fixes* below.
 
-> **Channel:** **Open Sea** (`Pre-release`) · **Codename:** **Keel** · **Technical SemVer:** `1.0.0-beta.8`. Feedback and bug reports are very welcome in [Issues](https://github.com/Hansolox80/gunwale/issues).
+> **Channel:** **Open Sea** (`Pre-release`) · **Codename:** **Keel** · **Technical SemVer:** `1.0.0-beta.8`. Feedback and bug reports are very welcome in [Issues](https://github.com/deshamed/vireo-rust/issues).
 
 ---
 
 ## Highlights
 
 ### Time Machine
-- **See what changed in a page:** Gunwale can keep copies of the pages you visit, only on your computer, and compare two of them: the text line by line, the appearance side by side, the links and the images.
+- **See what changed in a page:** Vireo can keep copies of the pages you visit, only on your computer, and compare two of them: the text line by line, the appearance side by side, the links and the images.
 - **Get back what is gone:** read a saved page offline, copy its text, save its images, or export it.
 - **Bring back your tabs:** open the tabs of another day, or only some of them, in a new window.
 - **You decide:** save pages by itself, only the sites you watch, or only when you ask, under a limit of disk space. What you type, sign-in and payment pages and private windows are never saved.
@@ -85,50 +85,50 @@ Thank you to [@itsvoltre](https://github.com/itsvoltre), who proposed and first 
 
 | File | Description |
 |------|-------------|
-| `gunwale-v1.0.0-beta.8-windows-x64-setup.exe` | **Installer (recommended)** — per-user by default (no admin required), optional Default Browser registration. |
-| `gunwale-v1.0.0-beta.8-windows-x64-portable.zip` | Portable archive — extract anywhere and run `gunwale.exe`. |
-| `gunwale-v1.0.0-beta.8-windows-x64.exe` | Standalone release executable. |
+| `vireo-v1.0.0-beta.8-windows-x64-setup.exe` | **Installer (recommended)** — per-user by default (no admin required), optional Default Browser registration. |
+| `vireo-v1.0.0-beta.8-windows-x64-portable.zip` | Portable archive — extract anywhere and run `vireo.exe`. |
+| `vireo-v1.0.0-beta.8-windows-x64.exe` | Standalone release executable. |
 
 ### Linux (x86_64)
 > **Requirement:** WebKitGTK 4.1 and OpenSSL 3. The `.deb` installs them; for the other files, [one command for your system](https://github.com/Hansolox80/gunwale#what-linux-needs) does.
 
 | File | Description |
 |------|-------------|
-| `gunwale_1.0.0-beta.8_amd64.deb` | Debian / Ubuntu package (`sudo apt install ./gunwale_1.0.0-beta.8_amd64.deb`). |
-| `Gunwale-v1.0.0-beta.8-linux-x86_64.AppImage` | Portable AppImage (`chmod +x` and run). |
-| `gunwale-v1.0.0-beta.8-linux-x86_64.tar.gz` | Tarball with binary, `.desktop` entry, icons, and docs. |
-| `gunwale-v1.0.0-beta.8-linux-x86_64` | Standalone release binary. |
+| `vireo_1.0.0-beta.8_amd64.deb` | Debian / Ubuntu package (`sudo apt install ./vireo_1.0.0-beta.8_amd64.deb`). |
+| `Vireo-v1.0.0-beta.8-linux-x86_64.AppImage` | Portable AppImage (`chmod +x` and run). |
+| `vireo-v1.0.0-beta.8-linux-x86_64.tar.gz` | Tarball with binary, `.desktop` entry, icons, and docs. |
+| `vireo-v1.0.0-beta.8-linux-x86_64` | Standalone release binary. |
 
 ### Linux (ARM64)
 > **Requirement:** the same as above, on Ubuntu 24.04, Debian 13 or a system as new as those.
 
 | File | Description |
 |------|-------------|
-| `gunwale_1.0.0-beta.8_arm64.deb` | Debian / Ubuntu package. |
-| `Gunwale-v1.0.0-beta.8-linux-aarch64.AppImage` | Portable AppImage (`chmod +x` and run). |
-| `gunwale-v1.0.0-beta.8-linux-aarch64.tar.gz` | Tarball with binary, `.desktop` entry, icons, and docs. |
-| `gunwale-v1.0.0-beta.8-linux-aarch64` | Standalone release binary. |
+| `vireo_1.0.0-beta.8_arm64.deb` | Debian / Ubuntu package. |
+| `Vireo-v1.0.0-beta.8-linux-aarch64.AppImage` | Portable AppImage (`chmod +x` and run). |
+| `vireo-v1.0.0-beta.8-linux-aarch64.tar.gz` | Tarball with binary, `.desktop` entry, icons, and docs. |
+| `vireo-v1.0.0-beta.8-linux-aarch64` | Standalone release binary. |
 
 ### macOS
 > **Requirement:** macOS 11 or newer.
 
 | File | Architecture | Description |
 |------|--------------|-------------|
-| `Gunwale-v1.0.0-beta.8-macos-arm64.dmg` | Apple Silicon | Disk image installer. |
-| `Gunwale-v1.0.0-beta.8-macos-arm64.zip` | Apple Silicon | Zipped `.app` bundle. |
-| `Gunwale-v1.0.0-beta.8-macos-x86_64.dmg` | Intel | Disk image installer. |
-| `Gunwale-v1.0.0-beta.8-macos-x86_64.zip` | Intel | Zipped `.app` bundle. |
+| `Vireo-v1.0.0-beta.8-macos-arm64.dmg` | Apple Silicon | Disk image installer. |
+| `Vireo-v1.0.0-beta.8-macos-arm64.zip` | Apple Silicon | Zipped `.app` bundle. |
+| `Vireo-v1.0.0-beta.8-macos-x86_64.dmg` | Intel | Disk image installer. |
+| `Vireo-v1.0.0-beta.8-macos-x86_64.zip` | Intel | Zipped `.app` bundle. |
 
 ---
 
 ## Verify Your Download
 
-Gunwale has **no commercial signature yet** (a Microsoft Store release is planned). Two checks tell you that a file is ours and arrived whole.
+Vireo has **no commercial signature yet** (a Microsoft Store release is planned). Two checks tell you that a file is ours and arrived whole.
 
 **Where it was built** ([GitHub CLI](https://cli.github.com), signed in):
 
 ```sh
-gh attestation verify gunwale-v1.0.0-beta.8-windows-x64-setup.exe --repo Hansolox80/gunwale
+gh attestation verify vireo-v1.0.0-beta.8-windows-x64-setup.exe --repo deshamed/vireo-rust
 ```
 
 **That it arrived whole**, with `SHA256SUMS.txt` in the same folder:
@@ -142,12 +142,12 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 
 ```powershell
 # Windows (PowerShell): compare with the line of the file in SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 .\gunwale-v1.0.0-beta.8-windows-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\vireo-v1.0.0-beta.8-windows-x64-setup.exe
 ```
 
 ### Install Warnings on First Run
 - **Windows SmartScreen:** *Windows protected your PC* → **More info → Run anyway** (*Mais informações → Executar assim mesmo*).
-- **macOS Gatekeeper:** move the app to Applications and run `xattr -cr /Applications/Gunwale.app` once.
+- **macOS Gatekeeper:** move the app to Applications and run `xattr -cr /Applications/Vireo.app` once.
 
 ---
 
@@ -165,10 +165,10 @@ Get-FileHash -Algorithm SHA256 .\gunwale-v1.0.0-beta.8-windows-x64-setup.exe
 
 ---
 
-**License:** MIT · **Repository:** https://github.com/Hansolox80/gunwale
+**License:** MIT · **Repository:** https://github.com/deshamed/vireo-rust
 
 <!-- pt-BR
-**Gunwale 1.0-b8** fica do seu jeito, dos atalhos de teclado à Nova Aba. No Windows, instala e desinstala sem pedir permissão de administrador. Também corrige mais de cem defeitos.
+**Vireo 1.0-b8** fica do seu jeito, dos atalhos de teclado à Nova Aba. No Windows, instala e desinstala sem pedir permissão de administrador. Também corrige mais de cem defeitos.
 
 - **Máquina do Tempo:** guarda cópias das páginas que você visita, só no seu computador, para comparar o que mudou, ler offline e recuperar textos, imagens e sessões de abas.
 - **Netflix, YouTube e Google no Windows:** filmes protegidos tocam, os anúncios dos vídeos do YouTube são bloqueados e uma proteção nossa não faz mais o Google recusar o login em janela privada.
@@ -178,7 +178,7 @@ Get-FileHash -Algorithm SHA256 .\gunwale-v1.0.0-beta.8-windows-x64-setup.exe
 -->
 
 <!-- fr
-**Gunwale 1.0-b8** s’adapte à vos goûts, des raccourcis clavier à la page Nouvel onglet. Sous Windows, il s’installe et se désinstalle sans droits d’administrateur. Cette version corrige aussi plus de cent défauts.
+**Vireo 1.0-b8** s’adapte à vos goûts, des raccourcis clavier à la page Nouvel onglet. Sous Windows, il s’installe et se désinstalle sans droits d’administrateur. Cette version corrige aussi plus de cent défauts.
 
 - **Machine à remonter le temps :** garde des copies des pages visitées, seulement sur votre ordinateur, pour voir ce qui a changé, les lire hors ligne et retrouver textes, images et sessions.
 - **Netflix, YouTube et Google sous Windows :** les films protégés sont lus, les publicités des vidéos YouTube sont bloquées et une de nos protections ne fait plus refuser la connexion à Google en fenêtre privée.
@@ -188,7 +188,7 @@ Get-FileHash -Algorithm SHA256 .\gunwale-v1.0.0-beta.8-windows-x64-setup.exe
 -->
 
 <!-- ru
-**Gunwale 1.0-b8** настраивается на ваш вкус: от сочетаний клавиш до новой вкладки. В Windows он устанавливается и удаляется без прав администратора. Исправлено больше ста ошибок.
+**Vireo 1.0-b8** настраивается на ваш вкус: от сочетаний клавиш до новой вкладки. В Windows он устанавливается и удаляется без прав администратора. Исправлено больше ста ошибок.
 
 - **Машина времени:** хранит копии посещённых страниц только на вашем компьютере: можно увидеть, что изменилось, читать без интернета и вернуть тексты, картинки и вкладки.
 - **Netflix, YouTube и Google в Windows:** защищённые фильмы воспроизводятся, реклама в видео YouTube блокируется, а наша защита больше не мешает входить в Google в приватном окне.

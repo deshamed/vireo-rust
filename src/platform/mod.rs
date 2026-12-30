@@ -110,7 +110,11 @@ mod windows_downloads;
 #[cfg(target_os = "windows")]
 mod windows_edge;
 #[cfg(target_os = "windows")]
+mod windows_extensions;
+#[cfg(target_os = "windows")]
 pub use windows::*;
+#[cfg(target_os = "windows")]
+pub use windows_extensions::extensions_supported;
 #[cfg(target_os = "windows")]
 pub use windows_downloads::{
     check_downloads, drop_offer, end_downloads, has_downloads, keep_download, offered_bytes, pause_download, take_offer,
@@ -384,6 +388,48 @@ pub struct EngineSwitches {
     pub share_sites: bool,
 }
 
+/// What the engine reports about one loaded browser extension.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineExtension {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// Linux and macOS engines have no unpacked browser-extension API yet.
+#[cfg(not(target_os = "windows"))]
+pub fn extensions_supported() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+impl Engine {
+    pub fn extensions_list(&self, done: impl FnOnce(Result<Vec<EngineExtension>, String>) + 'static) {
+        done(Err("browser extensions are supported on Windows only".to_string()));
+    }
+
+    pub fn extensions_add(&self, _folder: &std::path::Path, done: impl FnOnce(Result<EngineExtension, String>) + 'static) {
+        done(Err("browser extensions are supported on Windows only".to_string()));
+    }
+
+    pub fn extensions_set_enabled(&self, _id: &str, _enabled: bool, done: impl FnOnce(Result<(), String>) + 'static) {
+        done(Err("browser extensions are supported on Windows only".to_string()));
+    }
+
+    pub fn extensions_remove(&self, _id: &str, done: impl FnOnce(Result<(), String>) + 'static) {
+        done(Err("browser extensions are supported on Windows only".to_string()));
+    }
+
+    pub fn extensions_reload(
+        &self,
+        _id: &str,
+        _folder: &std::path::Path,
+        done: impl FnOnce(Result<EngineExtension, String>) + 'static,
+    ) {
+        done(Err("browser extensions are supported on Windows only".to_string()));
+    }
+}
+
 /// Options that affect how a web view is created.
 #[derive(Debug, Clone, Copy)]
 pub struct EngineOptions {
@@ -499,7 +545,7 @@ pub enum TabSignal {
     },
     /// A website tried to open this address in a window, without a click or a key of the person.
     WindowRefused(String),
-    /// User right-clicked inside a website tab (rendered in the Gunwale overlay).
+    /// User right-clicked inside a website tab (rendered in the Vireo overlay).
     ContextMenu(WebContextMenuInfo),
     /// Ctrl+Scroll: +1 zoom in, -1 zoom out.
     ZoomStep(i8),
@@ -525,7 +571,7 @@ pub enum TabSignal {
     /// The engine shows its own error page (WebView2). The "finished" event of that load comes
     /// next, like that of a good page, and `NavigationFailed` only after it.
     EngineErrorPage,
-    /// A top-level HTTP(S) navigation failed (non-canceled); show `gunwale://error`.
+    /// A top-level HTTP(S) navigation failed (non-canceled); show `vireo://error`.
     NavigationFailed {
         url: String,
         code: String,
